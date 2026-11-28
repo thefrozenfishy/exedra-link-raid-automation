@@ -273,7 +273,8 @@ impl<'a, P: Platform> CrysReader<'a, P> {
     /// the same (mean thumbnail difference < 1.0 grey levels), at least `min_ms` after the action.
     /// Gives up after `max_ms` and carries on with whatever is shown, like v1 after its sleep.
     /// All times scale with `sleep_multiplier` (`--sleep 2` = twice as patient).
-    /// Returns whether the region changed from `before` at all.
+    /// Returns whether the region ended up different from `before` (an overscroll that springs
+    /// back to where it was counts as not moved).
     fn settle(&mut self, region: &str, before: Option<Vec<f32>>, change_ms: u64, min_ms: u64, max_ms: u64) -> PResult<bool> {
         let mean_diff = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32;
         let mult = self.opts.sleep_multiplier.max(0.1);
@@ -315,12 +316,12 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                 }
                 if stable >= need_stable && elapsed >= min_ms {
                     self.p.log(LogLevel::Debug, &format!("settled {region} after {elapsed} ms"));
-                    return Ok(moved);
+                    return Ok(moved && before.as_ref().is_some_and(|b| mean_diff(b, &t) > 4.0));
                 }
             }
             if elapsed >= max_ms {
                 self.p.log(LogLevel::Debug, &format!("{region} still changing after {elapsed} ms, continuing"));
-                return Ok(moved);
+                return Ok(moved && before.as_ref().is_some_and(|b| mean_diff(b, &t) > 4.0));
             }
             prev = Some(t);
             self.p.sleep(60)?;

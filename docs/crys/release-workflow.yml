@@ -19,7 +19,7 @@ jobs:
   exe:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test kernel
@@ -31,7 +31,7 @@ jobs:
           (Get-Content shells/cli/src/main.rs) -replace 'const VERSION: &str = "vDEV"', 'const VERSION: &str = "v${{ github.run_number }}"' | Set-Content shells/cli/src/main.rs
       - name: Build exe
         run: cargo build --release -p crys-reader
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: exe
           path: target/release/crys_reader.exe
@@ -39,8 +39,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -53,7 +53,7 @@ jobs:
           cargo install cargo-ndk --locked
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o shells/android/app/src/main/jniLibs build --release -p crys-android
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: "8.9"
       - name: Signing key
@@ -75,7 +75,7 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then NAME="v${{ github.run_number }}"; else NAME="dev-${{ github.run_number }}"; fi
           gradle -p shells/android assembleRelease -PversionCode=${{ github.run_number }} -PversionName="$NAME"
           cp shells/android/app/build/outputs/apk/release/app-release.apk crys_reader.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: apk
           path: crys_reader.apk
@@ -86,8 +86,8 @@ jobs:
     if: ${{ always() && needs.exe.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           git -c user.name="${{ github.actor }}" -c user.email="${{ github.actor }}@users.noreply.github.com" tag -a "version-${{ github.run_number }}" -m "version ${{ github.run_number }}"
           git push origin "version-${{ github.run_number }}"
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: version-${{ github.run_number }}
           files: dist/*

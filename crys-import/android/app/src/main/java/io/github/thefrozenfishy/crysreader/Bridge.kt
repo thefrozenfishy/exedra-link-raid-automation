@@ -35,6 +35,8 @@ class Bridge(
     private val service: AccessibilityService,
     private val output: File,
     private val onInfo: (String) -> Unit,
+    /** Called after every kioku with the number of kioku in the file so far. */
+    private val onProgress: (Int) -> Unit,
 ) {
     private val callbacks = Executors.newSingleThreadExecutor()
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -60,7 +62,7 @@ class Bridge(
                             out.set(buf.array())
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "screenshot conversion failed", e)
+                        warn("screenshot conversion failed", e)
                     } finally {
                         result.hardwareBuffer.close()
                         latch.countDown()
@@ -74,6 +76,7 @@ class Bridge(
             })
             latch.await(5, TimeUnit.SECONDS)
             out.get()?.let { return it }
+            RunLog.line("W", "screenshot attempt ${it + 1} failed (code ${err.get()})")
             // the system allows about three screenshots a second
             Thread.sleep(if (err.get() == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) 350 else 600)
         }
@@ -96,9 +99,18 @@ class Bridge(
                 latch.countDown()
             }
         }, null)
-        if (!sent) return false
+        if (!sent) {
+            RunLog.line("W", "gesture was not dispatched")
+            return false
+        }
         latch.await(durationMs + 3000, TimeUnit.MILLISECONDS)
+        if (!ok.get()) RunLog.line("W", "gesture was cancelled")
         return ok.get()
+    }
+
+    private fun warn(what: String, e: Throwable) {
+        Log.w(TAG, what, e)
+        RunLog.line("W", "$what: ${Log.getStackTraceString(e)}")
     }
 
     fun tap(x: Float, y: Float): Boolean = gesture(Path().apply { moveTo(x, y) }, 60)
@@ -135,7 +147,7 @@ class Bridge(
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "OCR failed", e)
+            warn("OCR failed", e)
         } finally {
             bmp.recycle()
         }
@@ -150,6 +162,7 @@ class Bridge(
     }
 
     fun log(level: Int, msg: String) {
+        RunLog.line(arrayOf("D", "I", "W", "E").getOrElse(level) { "E" }, msg)
         when (level) {
             0 -> Log.d(TAG, msg)
             1 -> {
@@ -164,7 +177,10 @@ class Bridge(
         }
     }
 
-    fun saveResult(json: String) = Store.write(output, json)
+    fun saveResult(json: String) {
+        Store.write(output, json)
+        onProgress(try { JSONObject(json).length() } catch (e: Exception) { 0 })
+    }
 
     fun httpGet(url: String): String? = try {
         val c = URL(url).openConnection() as HttpURLConnection

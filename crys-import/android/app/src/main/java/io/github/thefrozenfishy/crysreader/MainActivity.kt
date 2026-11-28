@@ -165,6 +165,16 @@ class MainActivity : Activity() {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys")))
             }
         }
+
+        // ---- logs
+        heading("Logs")
+        val log = RunLog.latest(this)
+        if (log == null) {
+            para("Every run writes a log (the last 5 are kept). If something goes wrong, share the latest one with the developer.")
+        } else {
+            para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with the developer.")
+            action("Share latest log") { Store.share(this, log, "text/plain") }
+        }
     }
 
     /** Find the game among the installed launcher apps by its name. */

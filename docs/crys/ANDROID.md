@@ -14,6 +14,8 @@
 4. **Open the game**, go to any kioku's Crystalis tab (filters off for all kioku, crys sorted gold
    first) and press **Start** on the small panel in the top-left corner. Pause / Stop are there too;
    progress is saved after every kioku, and a stopped run continues the same file next time.
+   Press **◀** (or swipe the panel left) to tuck it into a small tab at the left edge that shows
+   a spinner and the number of kioku read; tap the tab (or swipe it right) to open it again.
 5. When it's done: **Share** on the panel, or in the app **Share** / **Save to Downloads**, then
    import the file on the Exedra Toolbox's character-crys page.
 
@@ -25,9 +27,29 @@
   the reader never reads or taps (screenshots include it).
 - `Bridge`: what the kernel calls (capture, tap, swipe, ML Kit OCR with line boxes, cutout inset,
   log, save, HTTP for the name lists). `Native`: `run` / `stop` / `setPaused` into the Rust kernel.
-- `MainActivity`: setup checklist, settings, open the game, result files.
+- `MainActivity`: setup checklist, settings, open the game, result files, latest log.
+- `RunLog`: the per-run log file. The reader runs on a thread with a 64 MB stack (Rust image
+  work; Java threads default to about 1 MB) and the app asks for a large heap (full-screen
+  screenshots are ~10 MB each).
 - Results live in the app's storage (`files/crys/my_crys*.json`); Share uses a FileProvider,
   Save to Downloads writes to `Download/CrysReader`.
+
+## Logs
+
+Every run writes `files/logs/run-<date>-<time>.txt` (all levels, debug included: clicks, swipes,
+settle timings, OCR/digit reads, screenshot/gesture failures, the final result; flushed per line
+so it survives a crash). The last 5 are kept. In the app: **Logs → Share latest log**.
+Uncaught Java/Kotlin exceptions are appended as `CRASH in thread ...` before the app dies.
+
+A native crash (Rust abort, signal) doesn't reach that file; get it with adb (use `cmd`, not
+PowerShell, so the file isn't re-encoded):
+
+    adb logcat -c
+    (reproduce the crash)
+    adb logcat -d -v time > crash.txt
+
+Lines tagged `CrysReader` are the app's; a native crash shows as `DEBUG`/`libc` lines with
+`crys_android` in the backtrace.
 
 ## Building and releasing
 

@@ -171,6 +171,8 @@ impl<'a> Platform for Android<'a> {
             Action::Scroll { x, y, notches, to_end } => {
                 for sw in phone_swipes(&self.layout, x, y, notches, to_end, NOTCH_PX) {
                     self.gate()?;
+                    let msg = format!("swipe x={:.0} y {:.0} -> {:.0}", sw.x, sw.y0, sw.y1);
+                    self.log(LogLevel::Debug, &msg);
                     self.swipe(sw.x, sw.y0, sw.y1, 800)?;
                 }
                 Ok(())

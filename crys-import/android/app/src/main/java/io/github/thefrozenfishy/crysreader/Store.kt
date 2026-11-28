@@ -44,10 +44,10 @@ object Store {
         }
     }
 
-    fun share(ctx: Context, f: File) {
+    fun share(ctx: Context, f: File, mime: String = "application/json") {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
         val send = Intent(Intent.ACTION_SEND)
-            .setType("application/json")
+            .setType(mime)
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(f.name, uri)
