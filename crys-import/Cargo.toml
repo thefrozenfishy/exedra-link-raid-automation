@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["kernel", "shells/cli", "shells/android/rust"]
+
+[profile.release]
+opt-level = 3
+strip = true

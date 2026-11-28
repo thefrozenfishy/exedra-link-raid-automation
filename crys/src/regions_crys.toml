@@ -1,0 +1,344 @@
+# Crys reader regions, from crys_reader.py make_text_locations (v1 PC fractions of a 16:9 client).
+# Anchors measured 2026-11-28 on a 2340x1080 phone (SM-S942B) against 1024x576 PC captures
+# of the same character (tests/assets/crys_*):
+#   kioku screen (Details/Skills/Crystalis): right panel, tabs and the next arrow are
+#     right-anchored (ax = 1, +309 px on that phone).
+#   Stock screen: header, equipped-slot column and the crys grid are left-anchored (ax = 0);
+#     wider screens get extra grid columns on the right (5 on that phone), see
+#     CrysReader::grid_columns. The detail panel on the right is right-anchored.
+#   cancel_save_button is a centred dialog (not measured).
+
+[kioku_name]
+rect = [0.61, 0.16, 0.95, 0.21]
+ax = 1.0
+verified = true
+
+[kioku_level]
+rect = [0.66, 0.335, 0.74, 0.375]
+ax = 1.0
+verified = true
+
+[magic_level]
+rect = [0.84, 0.46, 0.9, 0.5]
+ax = 1.0
+verified = true
+
+[special_level]
+rect = [0.85, 0.4, 0.9, 0.46]
+ax = 1.0
+verified = true
+
+[no_crys_available_box]
+rect = [0.15, 0.45, 0.25, 0.5]
+ax = 0.0
+
+[crys_name_equipped_0]
+rect = [0.59, 0.18, 0.92, 0.23]
+ax = 1.0
+verified = true
+
+[crys_name_unequipped_0]
+rect = [0.59, 0.34, 0.92, 0.42]
+ax = 1.0
+verified = true
+
+[crys_name_unequipped_1]
+rect = [0.59, 0.38, 0.92, 0.46]
+ax = 1.0
+verified = true
+
+[crys_name_unequipped_2]
+rect = [0.59, 0.42, 0.92, 0.5]
+ax = 1.0
+verified = true
+
+[crys_name_unequipped_3]
+rect = [0.59, 0.46, 0.92, 0.54]
+ax = 1.0
+verified = true
+
+[crys_name_unequipped_4]
+rect = [0.59, 0.5, 0.92, 0.58]
+ax = 1.0
+verified = true
+
+[crys_set_button]
+point = [0.93, 0.43]
+ax = 1.0
+verified = true
+
+[crys_tab]
+point = [0.9, 0.3]
+ax = 1.0
+verified = true
+
+[skill_tab]
+point = [0.8, 0.3]
+ax = 1.0
+verified = true
+
+[kioku_tab]
+point = [0.7, 0.3]
+ax = 1.0
+verified = true
+
+[scroll_location]
+point = [0.8, 0.33]
+ax = 1.0
+verified = true
+
+[crys_list_scroll]
+point = [0.5, 0.33]
+ax = 0.0
+verified = true
+
+[cancel_save_button]
+point = [0.6, 0.8]
+
+[next_kioku_button]
+point = [0.56, 0.5]
+ax = 1.0
+verified = true
+
+[crys_return_button]
+point = [0.96, 0.05]
+ax = 1.0
+verified = true
+
+[crys_nr_0_0]
+point = [0.163, 0.29]
+ax = 0.0
+verified = true
+
+[crys_nr_0_1]
+point = [0.163, 0.458]
+ax = 0.0
+verified = true
+
+[crys_nr_0_2]
+point = [0.163, 0.626]
+ax = 0.0
+verified = true
+
+[crys_nr_0_3]
+point = [0.163, 0.794]
+ax = 0.0
+verified = true
+
+[crys_nr_1_0]
+point = [0.257, 0.29]
+ax = 0.0
+verified = true
+
+[crys_nr_1_1]
+point = [0.257, 0.458]
+ax = 0.0
+verified = true
+
+[crys_nr_1_2]
+point = [0.257, 0.626]
+ax = 0.0
+verified = true
+
+[crys_nr_1_3]
+point = [0.257, 0.794]
+ax = 0.0
+verified = true
+
+[crys_nr_2_0]
+point = [0.351, 0.29]
+ax = 0.0
+verified = true
+
+[crys_nr_2_1]
+point = [0.351, 0.458]
+ax = 0.0
+verified = true
+
+[crys_nr_2_2]
+point = [0.351, 0.626]
+ax = 0.0
+verified = true
+
+[crys_nr_2_3]
+point = [0.351, 0.794]
+ax = 0.0
+verified = true
+
+[crys_nr_3_0]
+point = [0.445, 0.29]
+ax = 0.0
+verified = true
+
+[crys_nr_3_1]
+point = [0.445, 0.458]
+ax = 0.0
+verified = true
+
+[crys_nr_3_2]
+point = [0.445, 0.626]
+ax = 0.0
+verified = true
+
+[crys_nr_3_3]
+point = [0.445, 0.794]
+ax = 0.0
+verified = true
+
+[subcrys_name_0_equipped_0]
+rect = [0.54, 0.34, 0.75, 0.4]
+ax = 1.0
+verified = true
+
+[subcrys_name_1_equipped_0]
+rect = [0.76, 0.34, 0.97, 0.4]
+ax = 1.0
+verified = true
+
+[subcrys_name_2_equipped_0]
+rect = [0.54, 0.4, 0.75, 0.46]
+ax = 1.0
+verified = true
+
+[subcrys_name_0_equipped_1]
+rect = [0.54, 0.38, 0.75, 0.44]
+ax = 1.0
+verified = true
+
+[subcrys_name_1_equipped_1]
+rect = [0.76, 0.38, 0.97, 0.44]
+ax = 1.0
+verified = true
+
+[subcrys_name_2_equipped_1]
+rect = [0.54, 0.44, 0.75, 0.5]
+ax = 1.0
+verified = true
+
+[subcrys_name_0_equipped_2]
+rect = [0.54, 0.42, 0.75, 0.48]
+ax = 1.0
+verified = true
+
+[subcrys_name_1_equipped_2]
+rect = [0.76, 0.42, 0.97, 0.48]
+ax = 1.0
+verified = true
+
+[subcrys_name_2_equipped_2]
+rect = [0.54, 0.48, 0.75, 0.54]
+ax = 1.0
+verified = true
+
+[subcrys_name_0_equipped_3]
+rect = [0.54, 0.46, 0.75, 0.52]
+ax = 1.0
+verified = true
+
+[subcrys_name_1_equipped_3]
+rect = [0.76, 0.46, 0.97, 0.52]
+ax = 1.0
+verified = true
+
+[subcrys_name_2_equipped_3]
+rect = [0.54, 0.52, 0.75, 0.58]
+ax = 1.0
+verified = true
+
+[subcrys_name_0_equipped_4]
+rect = [0.54, 0.5, 0.75, 0.56]
+ax = 1.0
+verified = true
+
+[subcrys_name_1_equipped_4]
+rect = [0.76, 0.5, 0.97, 0.56]
+ax = 1.0
+verified = true
+
+[subcrys_name_2_equipped_4]
+rect = [0.54, 0.56, 0.75, 0.62]
+ax = 1.0
+verified = true
+
+[subcrys_name_0_unequipped_0]
+rect = [0.54, 0.69, 0.75, 0.75]
+ax = 1.0
+verified = true
+
+[subcrys_name_1_unequipped_0]
+rect = [0.76, 0.69, 0.97, 0.75]
+ax = 1.0
+verified = true
+
+[subcrys_name_2_unequipped_0]
+rect = [0.54, 0.75, 0.75, 0.81]
+ax = 1.0
+verified = true
+
+[equipped_crys_0_pos]
+point = [0.05, 0.35]
+ax = 0.0
+verified = true
+
+[equipped_crys_1_pos]
+point = [0.05, 0.48]
+ax = 0.0
+verified = true
+
+[equipped_crys_2_pos]
+point = [0.05, 0.61]
+ax = 0.0
+verified = true
+
+[topside_crys_0_name]
+rect = [0.68, 0.42, 0.88, 0.48]
+ax = 1.0
+verified = true
+
+[equipped_icon]
+point = [0.56, 0.185]
+ax = 1.0
+verified = true
+
+[ascension_nr_0]
+point = [0.642, 0.488]
+ax = 1.0
+verified = true
+
+[ascension_nr_1]
+point = [0.6664, 0.488]
+ax = 1.0
+verified = true
+
+[ascension_nr_2]
+point = [0.6908, 0.488]
+ax = 1.0
+verified = true
+
+[ascension_nr_3]
+point = [0.7152, 0.488]
+ax = 1.0
+verified = true
+
+[ascension_nr_4]
+point = [0.7396, 0.488]
+ax = 1.0
+verified = true
+
+# ---- watched while waiting for the screen to settle (not read) ----
+# Right panel: kioku screen info panel / Stock detail panel. Excludes the animated portrait,
+# background particles and the glowing Save button.
+[right_panel]
+rect = [0.6, 0.2, 0.97, 0.84]
+ax = 1.0
+
+# Stock crys grid, watched after paging it.
+[stock_grid]
+rect = [0.08, 0.22, 0.5, 0.92]
+ax = 0.0
+
+# Whole Stock detail panel (selected slot's crys on top, clicked crys below), OCR'd in one go to
+# find the crys names and their "Boost Effect" labels.
+[detail_panel]
+rect = [0.53, 0.1, 0.98, 0.92]
+ax = 1.0

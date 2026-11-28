@@ -1,9 +1,13 @@
-.venv/
 .history/
-build/
 debug/
-dist/
-crys_reader.spec
 my_crys*.json
-requirements_mac.txt
 screenshots/ 
+
+/target/
+
+# Android build output
+shells/android/.gradle/
+shells/android/build/
+shells/android/app/build/
+shells/android/app/src/main/jniLibs/
+shells/android/local.properties

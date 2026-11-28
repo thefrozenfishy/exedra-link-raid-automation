@@ -1,0 +1,68 @@
+# Android app
+
+`shells/android`: a small Kotlin app plus the same kernel as the PC exe (built as
+`libcrys_android.so` from `shells/android/rust`). Android 11 or newer.
+
+## For users
+
+1. Download `crys_reader.apk` from the releases page on the phone and open it. Allow the browser
+   to install apps when Android asks.
+2. Open **Crys Reader** and follow "1. Setup": turn on its accessibility service (it takes the
+   screenshots and does the taps). If the switch is greyed out ("Restricted setting"): App info →
+   ⋮ → **Allow restricted settings**, then turn it on.
+3. Pick the output (new file or continue one), optionally "Only read levels", and the speed.
+4. **Open the game**, go to any kioku's Crystalis tab (filters off for all kioku, crys sorted gold
+   first) and press **Start** on the small panel in the top-left corner. Pause / Stop are there too;
+   progress is saved after every kioku, and a stopped run continues the same file next time.
+5. When it's done: **Share** on the panel, or in the app **Share** / **Save to Downloads**, then
+   import the file on the Exedra Toolbox's character-crys page.
+
+## How it works
+
+- `CrysService` (accessibility service): screenshots with `takeScreenshot` (no screen-recording
+  prompt), taps and swipes with `dispatchGesture`, and the control panel as an accessibility
+  overlay (no "display over other apps" permission). The panel sits in the top-left corner, which
+  the reader never reads or taps (screenshots include it).
+- `Bridge`: what the kernel calls (capture, tap, swipe, ML Kit OCR with line boxes, cutout inset,
+  log, save, HTTP for the name lists). `Native`: `run` / `stop` / `setPaused` into the Rust kernel.
+- `MainActivity`: setup checklist, settings, open the game, result files.
+- Results live in the app's storage (`files/crys/my_crys*.json`); Share uses a FileProvider,
+  Save to Downloads writes to `Download/CrysReader`.
+
+## Building and releasing
+
+`docs/release-workflow.yml` (copy it over `.github/workflows/release.yml`) builds the APK on every
+push next to the exe: cargo-ndk builds the kernel for arm64-v8a, armeabi-v7a and x86_64, then
+Gradle 8.9 / AGP 8.5 builds `crys_reader.apk`.
+
+- Push to `main`: both go into a new release for users.
+- Push to `dev`: build only. Get the exe and APK from the run's **Artifacts** on the Actions tab
+  (a zip per file). Dev APKs are named `dev-<n>`; signed with the same key, they install over a
+  released version and back.
+
+### Signing key (one time)
+
+Android only installs an update over an existing install if both are signed with the same key.
+Create one key and store it in the repo's secrets (Settings → Secrets and variables → Actions):
+
+```
+keytool -genkeypair -v -keystore crys-release.jks -alias crys -keyalg RSA -keysize 2048 -validity 10000
+```
+
+(`keytool` comes with any JDK, e.g. the one Android Studio installs.) Then add these secrets:
+
+| secret | value |
+|---|---|
+| `ANDROID_KEYSTORE_B64` | the file, base64: PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("crys-release.jks"))` |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password you chose |
+| `ANDROID_KEY_ALIAS` | `crys` |
+| `ANDROID_KEY_PASSWORD` | the key password (same as the keystore password if you pressed enter) |
+
+Keep `crys-release.jks` and the password somewhere safe and out of the repo: losing it means users
+have to uninstall before they can install the next version. Without the secrets the workflow
+still builds, but with a throwaway debug key (a warning shows in the run).
+
+## Status
+
+Written 2026-11-28 without an Android toolchain at hand: the first CI run is its first compile.
+If the `apk` job fails, the exe is still released; send the job log.

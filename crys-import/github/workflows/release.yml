@@ -1,52 +1,97 @@
-name: Build and Release EXE
+name: Build and Release
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - getSelectionAbilityMstList.json
-      - getStyleMstList.json
-      - crys_reader.py
-      - requirements.txt
+    branches: [main, dev]
+    paths: ["kernel/**", "shells/**", "Cargo.toml", "Cargo.lock", ".github/workflows/release.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  exe:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Set version in script
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test kernel
+        run: cargo test -p crys-kernel
+      - name: Set version
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
-          $version = "v${{ github.run_number }}"
-          (Get-Content crys_reader.py) -replace '__version__ = "vDEV"', "__version__ = `"$version`"" | Set-Content crys_reader.py
-      
-      - name: Create tag
+          (Get-Content shells/cli/src/main.rs) -replace 'const VERSION: &str = "vDEV"', 'const VERSION: &str = "v${{ github.run_number }}"' | Set-Content shells/cli/src/main.rs
+      - name: Build exe
+        run: cargo build --release -p crys-reader
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: target/release/crys_reader.exe
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the kernel for Android (libcrys_android.so)
+        run: |
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o shells/android/app/src/main/jniLibs build --release -p crys-android
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is debug-signed and can't be installed over earlier builds (see docs/ANDROID.md)"
+          fi
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then NAME="v${{ github.run_number }}"; else NAME="dev-${{ github.run_number }}"; fi
+          gradle -p shells/android assembleRelease -PversionCode=${{ github.run_number }} -PversionName="$NAME"
+          cp shells/android/app/build/outputs/apk/release/app-release.apk crys_reader.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: crys_reader.apk
+
+  release:
+    needs: [exe, apk]
+    # only main publishes; other branches stop at the build artifacts
+    if: ${{ always() && needs.exe.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Tag
         run: |
           git -c user.name="${{ github.actor }}" -c user.email="${{ github.actor }}@users.noreply.github.com" tag -a "version-${{ github.run_number }}" -m "version ${{ github.run_number }}"
           git push origin "version-${{ github.run_number }}"
-
-      - name: Build EXE with PyInstaller
-        run: pyinstaller --add-data "getSelectionAbilityMstList.json:." --add-data "getStyleMstList.json:." --add-data "icon.ico:." --icon=icon.ico --onefile --name "crys_reader" crys_reader.py
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: version-${{ github.run_number }}
-          files: dist/crys_reader.exe
+          files: dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

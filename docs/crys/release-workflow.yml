@@ -1,0 +1,103 @@
+# Copy this over .github/workflows/release.yml.
+# Builds crys_reader.exe (Windows) and crys_reader.apk (Android) on every push that touches the code.
+#   main: publishes both in one GitHub release (version-<run number>). The exe is released even if
+#         the APK build fails.
+#   dev (or any other branch, or "Run workflow" by hand): build only. Download the files from the
+#         run's "Artifacts" section on the Actions tab; nothing is released to users.
+name: Build and Release
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ["kernel/**", "shells/**", "Cargo.toml", "Cargo.lock", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test kernel
+        run: cargo test -p crys-kernel
+      - name: Set version
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          (Get-Content shells/cli/src/main.rs) -replace 'const VERSION: &str = "vDEV"', 'const VERSION: &str = "v${{ github.run_number }}"' | Set-Content shells/cli/src/main.rs
+      - name: Build exe
+        run: cargo build --release -p crys-reader
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: target/release/crys_reader.exe
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the kernel for Android (libcrys_android.so)
+        run: |
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o shells/android/app/src/main/jniLibs build --release -p crys-android
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APK is debug-signed and can't be installed over earlier builds (see docs/ANDROID.md)"
+          fi
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then NAME="v${{ github.run_number }}"; else NAME="dev-${{ github.run_number }}"; fi
+          gradle -p shells/android assembleRelease -PversionCode=${{ github.run_number }} -PversionName="$NAME"
+          cp shells/android/app/build/outputs/apk/release/app-release.apk crys_reader.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: crys_reader.apk
+
+  release:
+    needs: [exe, apk]
+    # only main publishes; other branches stop at the build artifacts
+    if: ${{ always() && needs.exe.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Tag
+        run: |
+          git -c user.name="${{ github.actor }}" -c user.email="${{ github.actor }}@users.noreply.github.com" tag -a "version-${{ github.run_number }}" -m "version ${{ github.run_number }}"
+          git push origin "version-${{ github.run_number }}"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: version-${{ github.run_number }}
+          files: dist/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

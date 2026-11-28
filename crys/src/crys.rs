@@ -1,0 +1,980 @@
+//! Crys reader (v1 `exedra-crys-reader/crys_reader.py`), ported onto [`Platform`].
+//!
+//! Same flow, same regions, same OCR pre-processing and voting. Differences:
+//! - crops are rescaled to 576p before processing (see [`crate::imgops::crop_v1`]);
+//! - the captured frame is reused until the next tap / scroll / sleep;
+//! - scrolling is an [`Action::Scroll`] (wheel on PC, slow swipe on a phone).
+
+use crate::imgops::{self, Component};
+use crate::layout::{Layout, PxRect};
+use crate::platform::{Action, LogLevel, OcrMode, OcrRequest, PResult, Platform, PlatformError};
+use crate::regions::Regions;
+use crate::vision::Frame;
+use image::imageops::FilterType;
+use image::GrayImage;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+
+const BUNDLED_NAMES: &str = include_str!("../data/names.json");
+
+pub const STYLE_URL: &str =
+    "https://raw.githubusercontent.com/thefrozenfishy/exedra-dmg-calc/refs/heads/main/src/assets/base_data/getStyleMstList.json";
+pub const ABILITY_URL: &str =
+    "https://raw.githubusercontent.com/thefrozenfishy/exedra-dmg-calc/refs/heads/main/src/assets/base_data/getSelectionAbilityMstList.json";
+
+/// Names the OCR output is matched against.
+#[derive(Clone, Debug)]
+pub struct CrysNames {
+    pub styles: Vec<String>,
+    pub crys: Vec<String>,
+    pub subcrys: Vec<String>,
+}
+
+fn mst_list(v: Value) -> Vec<Value> {
+    match v {
+        Value::Array(a) => a,
+        // the old bundled files: {"payload": {"mstList": [...]}}
+        Value::Object(mut o) => match o.remove("payload") {
+            Some(Value::Object(mut p)) => match p.remove("mstList") {
+                Some(Value::Array(a)) => a,
+                _ => vec![],
+            },
+            _ => vec![],
+        },
+        _ => vec![],
+    }
+}
+
+fn sort_by_len_desc(set: BTreeSet<String>) -> Vec<String> {
+    let mut v: Vec<String> = set.into_iter().collect();
+    v.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()).then(a.cmp(b)));
+    v
+}
+
+impl CrysNames {
+    /// From the two master lists (styles, selection abilities), as published in exedra-dmg-calc.
+    pub fn from_master_lists(style_json: &str, ability_json: &str) -> Result<Self, String> {
+        let styles: Value = serde_json::from_str(style_json).map_err(|e| e.to_string())?;
+        let abil: Value = serde_json::from_str(ability_json).map_err(|e| e.to_string())?;
+        Ok(Self::from_values(mst_list(styles), mst_list(abil)))
+    }
+
+    fn from_values(styles: Vec<Value>, abil: Vec<Value>) -> Self {
+        let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+        let name = |v: &Value| v.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        // v1: [s.name for s if styleMstId > 10000], sorted by length desc (duplicates kept)
+        let mut st: Vec<String> = styles.iter().filter(|s| num(s, "styleMstId") > 10_000).map(name).collect();
+        st.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()));
+        let crys = abil.iter().filter(|a| num(a, "selectionAbilityType") == 1 && num(a, "rarity") > 2).map(name).collect();
+        let sub = abil.iter().filter(|a| num(a, "selectionAbilityType") == 2).map(name).collect();
+        CrysNames { styles: st, crys: sort_by_len_desc(crys), subcrys: sort_by_len_desc(sub) }
+    }
+
+    /// Offline copy (exedra-dmg-calc base_data, trimmed).
+    pub fn bundled() -> Self {
+        let v: Value = serde_json::from_str(BUNDLED_NAMES).expect("bundled names.json");
+        let take = |k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+        Self::from_values(take("styles"), take("abilities"))
+    }
+}
+
+/// v1 `fuzzy_match`: substring hit on the lowercased text, else difflib
+/// `get_close_matches(text, names, n=1, cutoff=0.65)`.
+///
+/// v1's `normalize` was `re.sub(r"\\s+", "", t).lower()`, which only removes a literal
+/// backslash-s, so in practice it just lowercases; kept as is.
+pub fn fuzzy_match(text: &str, names: &[String]) -> Option<String> {
+    let norm = text.to_lowercase();
+    for n in names {
+        if norm.contains(&n.to_lowercase()) {
+            return Some(n.clone());
+        }
+    }
+    // nlargest on (score, name): highest score, ties -> greatest name.
+    let mut best: Option<(f64, &String)> = None;
+    for n in names {
+        let r = sequence_ratio(text, n);
+        if r >= 0.65 && best.map_or(true, |(bs, bn)| r > bs || (r == bs && n > bn)) {
+            best = Some((r, n));
+        }
+    }
+    best.map(|(_, n)| n.clone())
+}
+
+/// Stock detail panel geometry, relative to a crys section's "Boost Effect" label.
+/// [MEASURED 2026-11-28] identical on 2340x1080 phone (both panel states) and 1024x576 PC:
+/// sub-stat box rows 68 and 130 ref px below the label's centre, boxes ~52 ref px tall,
+/// two columns (fractions of the 16:9 width, right-anchored).
+const SUB_ROW_DY: [f32; 2] = [68.0, 130.0];
+const SUB_HALF_H: f32 = 26.0;
+const SUB_COL_X: [[f32; 2]; 2] = [[0.537, 0.744], [0.754, 0.961]];
+/// v1 sub-stat order: c0 = left/row 1, c1 = right/row 1, c2 = left/row 2.
+const SUB_BOXES: [(usize, usize); 3] = [(0, 0), (1, 0), (0, 1)];
+/// Bottom of the panel's visible area (fraction of the height).
+const PANEL_VIEW_BOTTOM: f32 = 0.86;
+
+/// Which crys of the Stock detail panel to read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Section {
+    /// The selected slot's crys (or the clicked one when the slot is empty).
+    Top,
+    /// The crys clicked in the grid, shown below the slot's crys.
+    Bottom,
+}
+
+#[derive(Debug)]
+enum PanelRead {
+    Found(String, Vec<String>),
+    /// "Select a Crystalis ability.": the clicked crys is the one in the slot.
+    Same,
+    /// Not (fully) on screen, or no line OCR available.
+    NotVisible,
+}
+
+/// Minimum template score for a glyph to count as a digit after a text label.
+/// [MEASURED] digits score 0.84-0.96 on PC and phone captures, the "Lvl." letters below 0.65.
+const TRAILING_MIN_SCORE: f32 = 0.75;
+
+
+#[derive(Clone, Debug)]
+pub struct CrysOptions {
+    pub skip_crys: bool,
+    pub sleep_multiplier: f32,
+    pub version: String,
+    /// Debug: dump every pre-processed OCR image through `save_screenshot`.
+    pub debug: bool,
+}
+
+impl Default for CrysOptions {
+    fn default() -> Self {
+        CrysOptions { skip_crys: false, sleep_multiplier: 1.0, version: "v2".into(), debug: false }
+    }
+}
+
+pub struct CrysReader<'a, P: Platform> {
+    p: &'a mut P,
+    layout: Layout,
+    regions: Regions,
+    names: CrysNames,
+    opts: CrysOptions,
+    frame: Option<Frame>,
+    /// The output file: kioku -> {crys -> [subcrys], "meta": {...}}
+    pub result: Map<String, Value>,
+    seen_this_run: BTreeSet<String>,
+    save: Box<dyn FnMut(&Map<String, Value>) + 'a>,
+}
+
+impl<'a, P: Platform> CrysReader<'a, P> {
+    pub fn new(
+        p: &'a mut P,
+        regions: Regions,
+        names: CrysNames,
+        opts: CrysOptions,
+        existing: Map<String, Value>,
+        save: impl FnMut(&Map<String, Value>) + 'a,
+    ) -> PResult<Self> {
+        let layout = p.layout()?;
+        Ok(CrysReader {
+            p,
+            layout,
+            regions,
+            names,
+            opts,
+            frame: None,
+            result: existing,
+            seen_this_run: BTreeSet::new(),
+            save: Box::new(save),
+        })
+    }
+
+    // ---------- platform helpers ----------
+
+    fn log(&mut self, level: LogLevel, msg: String) {
+        self.p.log(level, &msg);
+    }
+
+    fn sleep(&mut self, secs: f32) -> PResult<()> {
+        self.frame = None;
+        self.p.sleep((secs * self.opts.sleep_multiplier * 1000.0) as u64)
+    }
+
+    fn frame(&mut self) -> PResult<&Frame> {
+        if self.frame.is_none() {
+            self.frame = Some(self.p.capture()?);
+        }
+        Ok(self.frame.as_ref().unwrap())
+    }
+
+    fn rect(&self, name: &str) -> PxRect {
+        self.regions.rect(&self.layout, name).unwrap_or_else(|e| panic!("unknown crys region {}", e.0))
+    }
+
+    fn point(&self, name: &str) -> (f32, f32) {
+        self.rect(name).center()
+    }
+
+    /// v1 `click_name`: CLICK_DELAY before every click.
+    fn click_name(&mut self, name: &str) -> PResult<()> {
+        let (x, y) = self.point(name);
+        self.click_at(name, x, y)
+    }
+
+    fn click_at(&mut self, label: &str, x: f32, y: f32) -> PResult<()> {
+        let before = self.thumb("right_panel")?;
+        self.tap(label, x, y)?;
+        self.settle("right_panel", Some(before), 800, 300, 3000).map(|_| ())
+    }
+
+    fn tap(&mut self, label: &str, x: f32, y: f32) -> PResult<()> {
+        self.p.log(LogLevel::Debug, &format!("click {label} ({x:.0},{y:.0})"));
+        self.p.act(Action::Tap { x, y })?;
+        self.frame = None;
+        Ok(())
+    }
+
+    /// Click something that switches screens: wait until the right panel has changed and then
+    /// stopped changing.
+    fn transition(&mut self, name: &str, change_ms: u64) -> PResult<()> {
+        let before = self.thumb("right_panel")?;
+        let (x, y) = self.point(name);
+        self.tap(name, x, y)?;
+        self.settle("right_panel", Some(before), change_ms, 500, change_ms + 3000).map(|_| ())
+    }
+
+    /// 32x18 grey thumbnail of a region of the current frame (area average).
+    fn thumb(&mut self, region: &str) -> PResult<Vec<f32>> {
+        let r = self.rect(region);
+        let f = self.frame()?;
+        let (x0, y0, x1, y1) = r.clamp_px(f.width, f.height);
+        let (tw, th) = (32u32, 18u32);
+        let mut out = vec![0f32; (tw * th) as usize];
+        let mut n = vec![0u32; (tw * th) as usize];
+        for y in y0..y1 {
+            let ty = ((y - y0) * th / (y1 - y0).max(1)).min(th - 1);
+            for x in (x0..x1).step_by(2) {
+                let tx = ((x - x0) * tw / (x1 - x0).max(1)).min(tw - 1);
+                let p = f.pixel(x, y);
+                let i = (ty * tw + tx) as usize;
+                out[i] += 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+                n[i] += 1;
+            }
+        }
+        for (o, c) in out.iter_mut().zip(n) {
+            *o /= c.max(1) as f32;
+        }
+        Ok(out)
+    }
+
+    /// Wait for the screen after an action.
+    ///
+    /// With `before` (the region just before the action): first wait up to `change_ms` for the
+    /// region to start changing (animations can start late); if it never does, the action had no
+    /// visible effect and we only wait out `min_ms`. Then wait until three consecutive captures are
+    /// the same (mean thumbnail difference < 1.0 grey levels), at least `min_ms` after the action.
+    /// Gives up after `max_ms` and carries on with whatever is shown, like v1 after its sleep.
+    /// All times scale with `sleep_multiplier` (`--sleep 2` = twice as patient).
+    /// Returns whether the region changed from `before` at all.
+    fn settle(&mut self, region: &str, before: Option<Vec<f32>>, change_ms: u64, min_ms: u64, max_ms: u64) -> PResult<bool> {
+        let mean_diff = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32;
+        let mult = self.opts.sleep_multiplier.max(0.1);
+        let ms = |v: u64| (v as f32 * mult) as i64;
+        let (change_ms, min_ms, max_ms) = (ms(change_ms), ms(min_ms), ms(max_ms));
+        let start = self.p.now_ms();
+        let mut changed = before.is_none();
+        let mut moved = false;
+        let mut stable = 0;
+        let mut prev: Option<Vec<f32>> = None;
+        // Slow captures (adb: ~0.5-4 s each) already space the frames out: two equal captures
+        // are enough there, and the time limits must allow at least a few captures.
+        let mut need_stable = 2;
+        let mut max_ms = max_ms;
+        loop {
+            self.frame = None;
+            let t0 = self.p.now_ms();
+            let t = self.thumb(region)?;
+            let capture_ms = self.p.now_ms() - t0;
+            if capture_ms > 300 {
+                need_stable = 1;
+                max_ms = max_ms.max(4 * capture_ms);
+            }
+            let elapsed = self.p.now_ms() - start;
+            if !changed {
+                if before.as_ref().is_some_and(|b| mean_diff(b, &t) > 4.0) {
+                    changed = true;
+                    moved = true;
+                    stable = 0;
+                } else if elapsed >= change_ms {
+                    self.p.log(LogLevel::Debug, &format!("{region}: no change within {elapsed} ms"));
+                    changed = true;
+                }
+            }
+            if changed {
+                match &prev {
+                    Some(p) if mean_diff(p, &t) < 1.0 => stable += 1,
+                    _ => stable = 0,
+                }
+                if stable >= need_stable && elapsed >= min_ms {
+                    self.p.log(LogLevel::Debug, &format!("settled {region} after {elapsed} ms"));
+                    return Ok(moved);
+                }
+            }
+            if elapsed >= max_ms {
+                self.p.log(LogLevel::Debug, &format!("{region} still changing after {elapsed} ms, continuing"));
+                return Ok(moved);
+            }
+            prev = Some(t);
+            self.p.sleep(60)?;
+        }
+    }
+
+    /// Returns whether the list moved (false = it was already at that end).
+    fn scroll(&mut self, notches: i32, at: &str) -> PResult<bool> {
+        let (x, y) = self.point(at);
+        let watch = if at == "crys_list_scroll" { "stock_grid" } else { "right_panel" };
+        let before = self.thumb(watch)?;
+        // scroll_location (detail panel) scrolls only go to its top/bottom; the grid pages exactly
+        let to_end = at == "scroll_location";
+        self.p.act(Action::Scroll { x, y, notches, to_end })?;
+        self.frame = None;
+        // [MEASURED on phone] the list springs into place after the drag; give that 0.2 s before
+        // watching for the screen to settle, or the first still pair can land mid-spring
+        self.sleep(0.2)?;
+        self.settle(watch, Some(before), 800, 300, 3000)
+    }
+
+    fn scroll_down(&mut self, n: i32) -> PResult<bool> {
+        self.scroll(n, "scroll_location")
+    }
+
+    /// Scroll the right panel to its top: repeat until it stops moving (on PC the first wheel
+    /// burst already gets there; a phone swipe covers about half a screen).
+    fn scroll_to_top(&mut self, notches: i32) -> PResult<()> {
+        for _ in 0..6 {
+            if !self.scroll(-notches, "scroll_location")? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn ocr(&mut self, g: &GrayImage, req: OcrRequest, tag: &str) -> PResult<String> {
+        let f = imgops::gray_to_frame(g);
+        if self.opts.debug {
+            self.p.save_screenshot(&f, &format!("debug/ocr/{tag}"))?;
+        }
+        self.p.ocr(&f, &req)
+    }
+
+    fn crop(&mut self, name: &str) -> PResult<image::RgbImage> {
+        let r = self.rect(name);
+        let layout = self.layout;
+        let f = self.frame()?;
+        Ok(imgops::crop_v1(f, &layout, r))
+    }
+
+    // ---------- v1 readers ----------
+
+    /// v1 `ocr_box`: bw and gray variants at psm 6, longest text wins.
+    pub fn ocr_box(&mut self, name: &str) -> PResult<String> {
+        let r = self.rect(name);
+        self.ocr_rect(r, name)
+    }
+
+    fn ocr_rect(&mut self, r: PxRect, name: &str) -> PResult<String> {
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let (bw, gray) = imgops::prepare_variants(&img);
+        let mut best = String::new();
+        for (v, vn) in [(bw, "bw"), (gray, "gray")] {
+            let t = self.ocr(&v, OcrRequest::block(), &format!("{name}_{vn}"))?.trim().to_string();
+            if t.chars().count() > best.chars().count() {
+                best = t;
+            }
+        }
+        Ok(best)
+    }
+
+    /// v1 `ocr_current_stat`: first bright column run, padded, x8, blurred, psm 7.
+    pub fn ocr_current_stat(&mut self, name: &str) -> PResult<Option<u32>> {
+        let img = self.crop(name)?;
+        let mask = imgops::brightness_mask(&img, 190);
+        let (w, h) = mask.dimensions();
+        let cols: Vec<u32> = (0..w).filter(|&x| (0..h).any(|y| mask.get_pixel(x, y).0[0] != 0)).collect();
+        let Some(&first) = cols.first() else { return Ok(None) };
+        let gap = 10u32.max((h as f32 * 0.6) as u32);
+        let (mut start, mut prev) = (first, first);
+        let mut runs = vec![];
+        for &c in &cols[1..] {
+            if c - prev > gap {
+                runs.push((start, prev));
+                start = c;
+            }
+            prev = c;
+        }
+        runs.push((start, prev));
+        let (left, right) = runs[0];
+        if let Some(v) = self.digits_in(&img, left, right + 1, name, true) {
+            return Ok(Some(v));
+        }
+        let clean = imgops::cols(&mask, left, right + 1);
+        let big = imgops::invert(&imgops::pad(&clean, 8, 0));
+        let big = imgops::resize_gray(&big, big.width() * 8, big.height() * 8, FilterType::Lanczos3);
+        let big = imgops::blur(&big, 2.5);
+        let txt = self.ocr(&big, OcrRequest { mode: OcrMode::Line, whitelist: None }, &format!("{name}_isolated"))?;
+        Ok(last_number(&txt))
+    }
+
+    /// v1 `ocr_level`: the rightmost group of full-height glyphs ("147" of "Lvl. 147 / 152"),
+    /// read with the digit templates.
+    pub fn ocr_level(&mut self, name: &str) -> PResult<Option<u32>> {
+        let img = self.crop(name)?;
+        let mask = imgops::brightness_mask(&img, 190);
+        let comps: Vec<Component> = imgops::components(&mask).into_iter().filter(|c| c.area >= 20).collect();
+        if comps.is_empty() {
+            return Ok(None);
+        }
+        let max_h = comps.iter().map(|c| c.height).max().unwrap();
+        let mut tall: Vec<Component> = comps.into_iter().filter(|c| c.height as f32 >= 0.85 * max_h as f32).collect();
+        tall.sort_by_key(|c| c.left);
+        let max_gap = 0.4 * max_h as f32;
+        let mut group = vec![*tall.last().unwrap()];
+        for c in tall[..tall.len() - 1].iter().rev() {
+            let prev_left = group[0].left as f32;
+            let c_right = (c.left + c.width) as f32;
+            if prev_left - c_right > max_gap {
+                break;
+            }
+            group.insert(0, *c);
+        }
+        let left = group[0].left;
+        let right = group.iter().map(|c| c.left + c.width).max().unwrap();
+        if let Some(v) = self.digits_in(&img, left, right, name, false) {
+            return Ok(Some(v));
+        }
+        // Fallback when a glyph didn't match a template: one OCR read of the isolated number.
+        // (v1 OCR'd it at 7 sizes x 2 modes and voted; that was a Tesseract workaround.)
+        let padded = imgops::pad(&imgops::cols(&mask, left, right), 20, 0);
+        Ok(self.level_ocr(&padded, max_h, 28, OcrMode::Line, name)?.and_then(|d| d.parse().ok()))
+    }
+
+    /// Read columns [x0, x1) of a crop with the digit templates. None (-> OCR fallback) if any
+    /// glyph is unsure; with `trailing`, only the trailing run of confident digits counts
+    /// (the special level crop starts with the "Lvl." label).
+    fn digits_in(&mut self, img: &image::RgbImage, x0: u32, x1: u32, name: &str, trailing: bool) -> Option<u32> {
+        let x0 = x0.saturating_sub(2);
+        let x1 = (x1 + 2).min(img.width());
+        let sub = image::imageops::crop_imm(img, x0, 0, x1 - x0, img.height()).to_image();
+        let r = crate::digits::read_digits(&sub);
+        let v = if trailing {
+            r.trailing_number(TRAILING_MIN_SCORE)
+        } else if !r.unsure {
+            r.value()
+        } else {
+            None
+        };
+        self.log(LogLevel::Debug, format!("{name}: digit templates {:?} scores {:?} -> {}", r.text, r.scores, v.map_or("OCR fallback".into(), |v| v.to_string())));
+        v
+    }
+
+    /// One `_ocr` call of `ocr_level`: white-on-black glyphs scaled to `target_h`, black on white.
+    fn level_ocr(&mut self, bin: &GrayImage, max_h: u32, target_h: u32, mode: OcrMode, name: &str) -> PResult<Option<String>> {
+        let scale = target_h as f32 / max_h as f32;
+        let inv = imgops::invert(bin);
+        let (w, h) = (((inv.width() as f32) * scale).round() as u32, ((inv.height() as f32) * scale).round() as u32);
+        let small = imgops::pad(&imgops::resize_gray(&inv, w, h, FilterType::Triangle), 10, 255);
+        let txt = self.ocr(&small, OcrRequest::digits(mode), &format!("{name}_isolated_{target_h}"))?;
+        Ok(digit_runs(&txt).pop())
+    }
+
+    /// Stock grid column centres, left to right (see [`grid_columns`]).
+    pub fn grid_columns(&self) -> Vec<f32> {
+        grid_columns(&self.layout, &self.regions)
+    }
+
+    fn grid_point(&self, cols: &[f32], x: usize, y: usize) -> (f32, f32) {
+        (cols[x], self.point(&format!("crys_nr_0_{y}")).1)
+    }
+
+    /// v1 `is_colour_around_button_purple` -> (is_purple, is_muted).
+    pub fn colour_around(&mut self, name: &str, icon_scale: f32) -> PResult<(bool, bool)> {
+        let (x, y) = self.point(name);
+        self.colour_around_at(name, x, y, icon_scale)
+    }
+
+    pub fn colour_around_at(&mut self, name: &str, x: f32, y: f32, icon_scale: f32) -> PResult<(bool, bool)> {
+        let layout = self.layout;
+        let (purple, muted, hsv) = colour_around(self.frame()?, &layout, x, y, icon_scale);
+        self.log(LogLevel::Debug, format!("HSV {name} {:.2},{:.2},{:.2} -> purple={purple} muted={muted}", hsv.h / 360.0, hsv.s, hsv.v));
+        Ok((purple, muted))
+    }
+
+    fn fuzzy(&mut self, region: &str, list: List) -> PResult<Option<String>> {
+        let t = self.ocr_box(region)?;
+        let names = match list {
+            List::Styles => &self.names.styles,
+            List::Crys => &self.names.crys,
+            List::Sub => &self.names.subcrys,
+        };
+        let m = fuzzy_match(&t, names);
+        if m.is_none() {
+            self.log(LogLevel::Debug, format!("Could not read {region}: {t:?}"));
+        }
+        Ok(m)
+    }
+
+    // ---------- Stock detail panel, read by position ----------
+
+    /// OCR the whole detail panel once; boxes in frame pixels, sorted top to bottom.
+    fn panel_lines(&mut self) -> PResult<Option<Vec<crate::platform::TextLine>>> {
+        let r = self.rect("detail_panel");
+        let f = self.frame()?.crop(r);
+        // small PC windows: upscale so the panel text is ~2x the OCR engine's minimum
+        let k = if self.layout.height < 800 { 2u32 } else { 1 };
+        let img = if k == 1 {
+            f
+        } else {
+            let rgba = image::RgbaImage::from_raw(f.width, f.height, f.rgba).expect("frame");
+            let up = image::imageops::resize(&rgba, f.width * k, f.height * k, FilterType::CatmullRom);
+            Frame::new(up.width(), up.height(), up.into_raw())
+        };
+        let mut lines = match self.p.ocr_lines(&img) {
+            Ok(l) => l,
+            Err(PlatformError::Stopped) => return Err(PlatformError::Stopped),
+            Err(_) => return Ok(None),
+        };
+        for l in &mut lines {
+            let kf = k as f32;
+            l.rect = PxRect { x0: r.x0 + l.rect.x0 / kf, y0: r.y0 + l.rect.y0 / kf, x1: r.x0 + l.rect.x1 / kf, y1: r.y0 + l.rect.y1 / kf };
+        }
+        lines.sort_by(|a, b| a.rect.y0.total_cmp(&b.rect.y0));
+        Ok(Some(lines))
+    }
+
+    /// A panel line that is a crys name: the name appears in it, or it is >= 80 % similar.
+    fn crys_name_in(&self, text: &str) -> Option<String> {
+        let low = text.to_lowercase();
+        if let Some(n) = self.names.crys.iter().find(|n| low.contains(&n.to_lowercase())) {
+            return Some(n.clone());
+        }
+        let t = text.trim();
+        self.names
+            .crys
+            .iter()
+            .map(|n| (sequence_ratio(t, n), n))
+            .filter(|(r, _)| *r >= 0.8)
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, n)| n.clone())
+    }
+
+    /// Find a section's crys name and its "Boost Effect" label in one panel OCR, then read the
+    /// sub-stat boxes at their fixed offsets below the label.
+    fn read_panel(&mut self, section: Section) -> PResult<PanelRead> {
+        let Some(lines) = self.panel_lines()? else { return Ok(PanelRead::NotVisible) };
+        let is_boost = |t: &str| {
+            let t = t.to_lowercase();
+            t.contains("boost") || t.contains("oost eff")
+        };
+        if section == Section::Bottom && lines.iter().any(|l| l.text.to_lowercase().contains("select a crys")) {
+            return Ok(PanelRead::Same);
+        }
+        let names: Vec<(usize, String)> = lines.iter().enumerate().filter_map(|(i, l)| Some((i, self.crys_name_in(&l.text)?))).collect();
+        let picked = match section {
+            // the slot's crys is the first name, and nothing of another section is above it
+            // (when scrolled down, the first visible name can be the clicked crys)
+            Section::Top => names.first().cloned().filter(|(i, _)| !lines[..*i].iter().any(|l| is_boost(&l.text))),
+            Section::Bottom => {
+                // the clicked crys is the last name; it must not be the slot's own crys, i.e.
+                // there is another name or a Boost Effect label above it
+                names.last().cloned().filter(|(i, _)| names.len() >= 2 || lines[..*i].iter().any(|l| is_boost(&l.text)))
+            }
+        };
+        let Some((idx, name)) = picked else {
+            self.log(LogLevel::Debug, format!("panel {section:?}: no crys name visible"));
+            return Ok(PanelRead::NotVisible);
+        };
+        let Some(boost) = lines[idx + 1..].iter().find(|l| is_boost(&l.text)) else {
+            self.log(LogLevel::Debug, format!("panel {section:?}: {name}, Boost Effect not visible"));
+            return Ok(PanelRead::NotVisible);
+        };
+        let by = boost.rect.center().1;
+        let s = self.layout.len(1.0);
+        if by + (SUB_ROW_DY[1] + SUB_HALF_H) * s > PANEL_VIEW_BOTTOM * self.layout.height as f32 {
+            self.log(LogLevel::Debug, format!("panel {section:?}: {name}, sub-stats below the visible area"));
+            return Ok(PanelRead::NotVisible);
+        }
+        let mut subs = vec![];
+        for (k, (col, row)) in SUB_BOXES.into_iter().enumerate() {
+            let [fx0, fx1] = SUB_COL_X[col];
+            let cy = by + SUB_ROW_DY[row] * s;
+            let r = PxRect {
+                x0: self.layout.map_x(fx0 * crate::layout::REF_W, 1.0),
+                x1: self.layout.map_x(fx1 * crate::layout::REF_W, 1.0),
+                y0: cy - SUB_HALF_H * s,
+                y1: cy + SUB_HALF_H * s,
+            };
+            let t = self.ocr_rect(r, &format!("panel_sub_{k}"))?;
+            match fuzzy_match(&t, &self.names.subcrys) {
+                Some(m) => subs.push(m),
+                None if k == 0 => break, // v1: no first sub-stat -> none rolled
+                None => {}
+            }
+        }
+        self.log(LogLevel::Debug, format!("panel {section:?}: {name} {subs:?}"));
+        Ok(PanelRead::Found(name, subs))
+    }
+
+    /// Read a section, scrolling the panel down (one swipe at a time) if it isn't fully visible.
+    /// None: not readable this way (no line OCR, or layout not recognised) -> use v1's regions.
+    fn read_panel_scrolling(&mut self, section: Section) -> PResult<Option<PanelRead>> {
+        match self.read_panel(section)? {
+            PanelRead::NotVisible => {}
+            r => return Ok(Some(r)),
+        }
+        // one swipe at a time, reading after each: stop as soon as the section is visible
+        for _ in 0..3 {
+            let moved = self.scroll_down(5)?;
+            match self.read_panel(section)? {
+                PanelRead::NotVisible if moved => continue,
+                PanelRead::NotVisible => break, // at the bottom and still not readable
+                r => return Ok(Some(r)),
+            }
+        }
+        Ok(None)
+    }
+
+    // ---------- v1 flow ----------
+
+    fn read_sub_crys(&mut self, equipped: bool) -> PResult<Vec<String>> {
+        let pos = if equipped { "equipped" } else { "unequipped" };
+        let iters = if equipped { 5 } else { 1 };
+        let mut found = None;
+        for i in 0..iters {
+            if let Some(c0) = self.fuzzy(&format!("subcrys_name_0_{pos}_{i}"), List::Sub)? {
+                found = Some((i, c0));
+                break;
+            }
+        }
+        let Some((i, c0)) = found else { return Ok(vec![]) };
+        let c1 = self.fuzzy(&format!("subcrys_name_1_{pos}_{i}"), List::Sub)?;
+        let c2 = self.fuzzy(&format!("subcrys_name_2_{pos}_{i}"), List::Sub)?;
+        Ok([Some(c0), c1, c2].into_iter().flatten().collect())
+    }
+
+    fn scan_all_unequipped_crys(&mut self, has_crys_equipped: bool) -> PResult<Map<String, Value>> {
+        let mut crys = Map::new();
+        if self.ocr_box("no_crys_available_box")?.to_lowercase().contains("no") {
+            return Ok(crys);
+        }
+        let cols = self.grid_columns();
+        let ncols = cols.len();
+        self.log(LogLevel::Debug, format!("Stock grid has {ncols} columns"));
+        let (mut x, mut y) = (0usize, 0usize);
+        let mut break_next = false;
+        loop {
+            let pos = format!("crys_grid_{x}_{y}");
+            let (px, py) = self.grid_point(&cols, x, y);
+            let (mut purple, mut muted) = self.colour_around_at(&pos, px, py, 1.0)?;
+            if purple {
+                break;
+            }
+            let mut eq_idx = 0;
+            while muted && eq_idx < 3 {
+                self.click_name(&format!("equipped_crys_{eq_idx}_pos"))?;
+                (purple, muted) = self.colour_around_at(&pos, px, py, 1.0)?;
+                eq_idx += 1;
+            }
+            let _ = purple;
+            self.click_at(&pos, px, py)?;
+            let section = if has_crys_equipped { Section::Bottom } else { Section::Top };
+            let mut name = None;
+            match self.read_panel_scrolling(section)? {
+                Some(PanelRead::Found(n, subs)) => {
+                    if !crys.contains_key(&n) {
+                        crys.insert(n.clone(), json!(subs));
+                    }
+                    name = Some(n);
+                }
+                Some(PanelRead::Same) => {} // the slot's own crys; read with the equipped ones
+                Some(PanelRead::NotVisible) | None => {
+                    // v1: scrolled to the bottom (read_panel_scrolling already did), fixed rows
+                    let idx: Vec<u32> = if has_crys_equipped { (0..=4).rev().collect() } else { vec![0] };
+                    for i in idx {
+                        let region = format!("crys_name_{}equipped_{i}", if has_crys_equipped { "un" } else { "" });
+                        if let Some(n) = self.fuzzy(&region, List::Crys)? {
+                            name = Some(n);
+                            break;
+                        }
+                    }
+                    if let Some(n) = &name {
+                        if !crys.contains_key(n) {
+                            let subs = self.read_sub_crys(!has_crys_equipped)?;
+                            crys.insert(n.clone(), json!(subs));
+                        }
+                    }
+                }
+            }
+            x = (x + 1) % ncols;
+            y = (y + usize::from(x == 0)) % 4;
+            if x == 0 && y == 0 {
+                if break_next {
+                    break;
+                }
+                self.scroll(10, "crys_list_scroll")?;
+                break_next = true;
+            }
+            if eq_idx != 0 {
+                // back to the top slot so equips don't get shuffled around forever
+                self.click_name("equipped_crys_0_pos")?;
+            }
+            self.log(LogLevel::Debug, format!("On {x},{y} found {name:?}"));
+        }
+        Ok(crys)
+    }
+
+    fn read_crys_for_kioku(&mut self, kioku: &str) -> PResult<Vec<Option<String>>> {
+        let has = self.fuzzy("topside_crys_0_name", List::Crys)?.is_some();
+        self.transition("crys_set_button", 6000)?;
+        self.log(LogLevel::Debug, format!("has_crys_equipped = {has}"));
+        let scanned = self.scan_all_unequipped_crys(has)?;
+        self.result.insert(kioku.to_string(), Value::Object(scanned));
+
+        let mut equip_order = vec![];
+        if has {
+            self.scroll_to_top(5)?;
+            for i in 0..3 {
+                self.click_name(&format!("equipped_crys_{i}_pos"))?;
+                let (purple, _) = self.colour_around("equipped_icon", 0.5)?;
+                let mut eq = None;
+                if !purple {
+                    let found = match self.read_panel(Section::Top)? {
+                        PanelRead::Found(n, subs) => Some((n, subs)),
+                        _ => match self.fuzzy("crys_name_equipped_0", List::Crys)? {
+                            Some(n) => Some((n, self.read_sub_crys(true)?)),
+                            None => None,
+                        },
+                    };
+                    if let Some((n, subs)) = found {
+                        if let Some(Value::Object(m)) = self.result.get_mut(kioku) {
+                            m.insert(n.clone(), json!(subs));
+                        }
+                        eq = Some(n);
+                    }
+                }
+                equip_order.push(eq);
+            }
+        }
+        self.transition("crys_return_button", 6000)?;
+        self.transition("cancel_save_button", 2500)?;
+        Ok(equip_order)
+    }
+
+    fn wait_for_new_kioku(&mut self, prev: &str) -> PResult<Option<String>> {
+        let deadline = self.p.now_ms() + (10_000.0 * self.opts.sleep_multiplier) as i64;
+        let poll = 0.15;
+        loop {
+            self.sleep(poll)?;
+            if let Some(n) = self.fuzzy("kioku_name", List::Styles)? {
+                if n != prev {
+                    self.settle("right_panel", None, 0, 300, 3000)?;
+                    return Ok(Some(n));
+                }
+            }
+            if self.p.now_ms() >= deadline {
+                self.log(LogLevel::Warn, format!("Timed out waiting for a new kioku after {prev}"));
+                return Ok(None);
+            }
+        }
+    }
+
+    /// v1 `scan_all_kioku`. Start on any kioku screen, Crystalis tab.
+    pub fn run(&mut self) -> PResult<()> {
+        // Refuse to click around blindly: the run starts on a kioku screen (any tab).
+        let mut on_kioku = false;
+        for _ in 0..3 {
+            if self.fuzzy("kioku_name", List::Styles)?.is_some() {
+                on_kioku = true;
+                break;
+            }
+            self.sleep(0.5)?;
+        }
+        if !on_kioku {
+            return Err(PlatformError::NoGame("Open a kioku's Crystalis tab in the game first".into()));
+        }
+        self.click_name("crys_tab")?;
+        self.scroll_to_top(20)?;
+        let mut fail_count = 0;
+        loop {
+            let Some(kioku) = self.fuzzy("kioku_name", List::Styles)? else {
+                if fail_count > 10 {
+                    self.log(LogLevel::Error, "Could not read the kioku name 10 times, stopping".into());
+                    return Ok(());
+                }
+                let t = self.ocr_box("kioku_name")?;
+                self.log(LogLevel::Error, format!("Could not read kioku name {t:?}"));
+                fail_count += 1;
+                self.frame = None;
+                continue;
+            };
+            self.log(LogLevel::Debug, format!("Reading {kioku}"));
+            if !self.seen_this_run.insert(kioku.clone()) {
+                self.log(LogLevel::Info, format!("Came back to {kioku}, terminating"));
+                return Ok(());
+            }
+            if self.result.contains_key(&kioku) {
+                self.log(LogLevel::Info, format!("{kioku} already in the output file, skipping"));
+            } else {
+                let equip_order = if self.opts.skip_crys {
+                    self.result.insert(kioku.clone(), json!({}));
+                    None
+                } else {
+                    Some(self.read_crys_for_kioku(&kioku)?)
+                };
+
+                self.click_name("skill_tab")?;
+                let mut special = self.ocr_current_stat("special_level")?;
+                if special == Some(0) {
+                    special = Some(10);
+                }
+                self.click_name("kioku_tab")?;
+                let kioku_level = self.ocr_level("kioku_level")?;
+                let magic_level = self.ocr_level("magic_level")?;
+                let mut ascension = 0;
+                for i in 0..5 {
+                    if !self.colour_around(&format!("ascension_nr_{i}"), 0.2)?.0 {
+                        ascension += 1;
+                    }
+                }
+                self.click_name("crys_tab")?;
+
+                let entry = self.result.entry(kioku.clone()).or_insert_with(|| json!({}));
+                if !self.opts.skip_crys {
+                    let n = entry.as_object().map_or(0, |m| m.len());
+                    let rolled = entry.as_object().map_or(0, |m| m.values().filter(|v| v.as_array().is_some_and(|a| !a.is_empty())).count());
+                    let msg = format!("For {kioku} found {n} crys, where {rolled} have substats rolled.");
+                    self.p.log(LogLevel::Info, &msg);
+                }
+                let entry = self.result.get_mut(&kioku).unwrap().as_object_mut().unwrap();
+                entry.insert(
+                    "meta".into(),
+                    json!({
+                        "equipOrder": equip_order,
+                        "ascension": ascension,
+                        "kiokuLevel": kioku_level,
+                        "magicLevel": magic_level,
+                        "specialLvl": special,
+                        "version": self.opts.version,
+                    }),
+                );
+                let msg = format!(
+                    "For {kioku}: Ascension {ascension}, Kioku lvl {kioku_level:?}, Magic lvl {magic_level:?}, Special lvl {special:?}"
+                );
+                self.p.log(LogLevel::Info, &msg);
+                (self.save)(&self.result);
+            }
+            self.click_name("next_kioku_button")?;
+            self.wait_for_new_kioku(&kioku)?;
+        }
+    }
+}
+
+/// v1 `is_colour_around_button_purple`: mean colour of a square around (x, y).
+/// Returns (is_purple, is_muted, hsv). v1 ICON_SIZE = client_width // 34 on a 16:9 client,
+/// i.e. 1920/34 reference px.
+pub fn colour_around(frame: &Frame, layout: &Layout, x: f32, y: f32, icon_scale: f32) -> (bool, bool, crate::vision::Hsv) {
+    let r = layout.len(1920.0 / 34.0 * icon_scale);
+    let hsv = frame.mean_rgb(PxRect { x0: x - r, y0: y - r, x1: x + r, y1: y + r }).hsv();
+    (hsv.h / 360.0 > 0.75, hsv.s < 0.5, hsv)
+}
+
+/// Stock grid column centres, left to right.
+///
+/// [MEASURED 2340x1080 vs 1024x576] the grid is left-anchored; wider screens get extra
+/// columns on the right (5 on that phone) up to the divider in front of the right-anchored
+/// detail panel (ref x 977). A column fits if its circle (90 ref px radius) clears the divider.
+pub fn grid_columns(layout: &Layout, regions: &Regions) -> Vec<f32> {
+    let x = |i: u32| regions.tap_point(layout, &format!("crys_nr_{i}_0")).expect("crys grid region").0;
+    let mut cols: Vec<f32> = (0..4).map(x).collect();
+    let step = cols[1] - cols[0];
+    let divider = layout.map_x(977.0, 1.0);
+    while cols.last().unwrap() + step + layout.len(90.0) <= divider {
+        cols.push(cols.last().unwrap() + step);
+    }
+    cols
+}
+
+#[derive(Clone, Copy)]
+enum List {
+    Styles,
+    Crys,
+    Sub,
+}
+
+fn digit_runs(s: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn last_number(s: &str) -> Option<u32> {
+    digit_runs(s).pop().and_then(|d| d.parse().ok())
+}
+
+/// Python `difflib.SequenceMatcher(None, a, b).ratio()` (no junk heuristics; those only apply to
+/// sequences of 200+ items).
+pub fn sequence_ratio(a: &str, b: &str) -> f64 {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let total = a.len() + b.len();
+    if total == 0 {
+        return 1.0;
+    }
+    2.0 * matching_chars(&a, &b, 0, a.len(), 0, b.len()) as f64 / total as f64
+}
+
+fn matching_chars(a: &[char], b: &[char], alo: usize, ahi: usize, blo: usize, bhi: usize) -> usize {
+    // difflib find_longest_match: longest block, earliest in a, then earliest in b
+    let (mut besti, mut bestj, mut bestsize) = (alo, blo, 0usize);
+    let mut j2len = vec![0usize; b.len() + 1];
+    for i in alo..ahi {
+        let mut new = vec![0usize; b.len() + 1];
+        for j in blo..bhi {
+            if a[i] == b[j] {
+                let k = j2len[j] + 1;
+                new[j + 1] = k;
+                if k > bestsize {
+                    besti = i + 1 - k;
+                    bestj = j + 1 - k;
+                    bestsize = k;
+                }
+            }
+        }
+        j2len = new;
+    }
+    if bestsize == 0 {
+        return 0;
+    }
+    bestsize + matching_chars(a, b, alo, besti, blo, bestj) + matching_chars(a, b, besti + bestsize, ahi, bestj + bestsize, bhi)
+}
+
+/// Merge an existing output file (resume support).
+pub fn load_result(json_text: &str) -> Map<String, Value> {
+    match serde_json::from_str::<Value>(json_text) {
+        Ok(Value::Object(m)) => m,
+        _ => Map::new(),
+    }
+}
+
+/// v1 `save_result` format: indent 2, sorted keys, UTF-8.
+pub fn result_to_json(m: &Map<String, Value>) -> String {
+    serde_json::to_string_pretty(&Value::Object(m.clone())).unwrap()
+}

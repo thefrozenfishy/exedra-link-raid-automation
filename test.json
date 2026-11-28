@@ -1,0 +1,83 @@
+{
+  "Soul Salvation": {
+    "Crushing Blow++": [],
+    "Direct Hit++": [
+      "Increases debuff RES by 1.5%.",
+      "Increases SPD by 4.",
+      "Increases critical rate by 5%."
+    ],
+    "Dominant Blow++": [
+      "Increases SPD by 4.",
+      "Increases critical DMG by 10%.",
+      "Increases critical rate by 5%."
+    ],
+    "Focused Endurance++": [],
+    "Focused Guard++": [
+      "Increases SPD by 4.",
+      "Increases debuff RES by 1.5%.",
+      "Increases critical rate by 5%."
+    ],
+    "Healing++": [],
+    "Heroic Grace++": [
+      "Increases SPD by 4.",
+      "Increases critical rate by 5%.",
+      "Increases critical DMG by 10%."
+    ],
+    "I've Chosen to Keep on Living in This World": [
+      "Increases critical rate by 5%.",
+      "Increases critical DMG by 10%.",
+      "Increases SPD by 4."
+    ],
+    "Indomitable Endurance++": [],
+    "Indomitable Guard++": [
+      "Max HP +335",
+      "Increases HP recovery amount by 3%.",
+      "Increases SPD by 4."
+    ],
+    "Inferno++": [],
+    "Intensification++": [],
+    "Mana Infusion++": [
+      "Increases debuff RES by 4.5%.",
+      "Increases HP recovery amount by 8%.",
+      "Increases SPD by 4."
+    ],
+    "Mighty Hit++": [],
+    "Nullity++": [
+      "Increases SPD by 4.",
+      "Increases critical DMG by 10%.",
+      "Increases critical rate by 5%."
+    ],
+    "Onslaught++": [],
+    "Perseverance++": [],
+    "Precise Impairment++": [],
+    "Precise Malady++": [],
+    "Quickstep++": [
+      "Increases SPD by 4.",
+      "DEF +5"
+    ],
+    "Radiance++": [],
+    "Rigorous Bulwark++": [],
+    "Rigorous Offense++": [],
+    "Swift Grace++": [],
+    "Towering Bulwark++": [
+      "Increases debuff RES by 3%.",
+      "Increases SPD by 1.",
+      "Increases debuff hit rate by 1.2%."
+    ],
+    "Towering Offense++": [],
+    "Verdure++": [],
+    "Vitality++": [],
+    "meta": {
+      "ascension": 5,
+      "equipOrder": [
+        "Focused Endurance++",
+        "Indomitable Guard++",
+        "I've Chosen to Keep on Living in This World"
+      ],
+      "kiokuLevel": 150,
+      "magicLevel": 133,
+      "specialLvl": 10,
+      "version": "vDEV"
+    }
+  }
+}
