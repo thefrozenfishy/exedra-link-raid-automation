@@ -42,16 +42,24 @@ class Bridge(
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     /** 8-byte header (u32 LE width, height) + RGBA pixels; null if no screenshot could be taken. */
+    /** When the last screenshot was taken, and how far apart this device lets them be (learned). */
+    private var lastShotMs = 0L
+    private var intervalMs = 340L
+
     fun capture(): ByteArray? {
         repeat(6) {
+            // Asking too early fails with code 3 and costs a retry; wait out the interval instead.
+            val wait = lastShotMs + intervalMs - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(wait)
             val latch = CountDownLatch(1)
             val out = AtomicReference<ByteArray?>(null)
+            val abandoned = AtomicBoolean(false)
             val err = AtomicInteger(-1)
             service.takeScreenshot(Display.DEFAULT_DISPLAY, callbacks, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                     try {
                         val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
-                        if (hw != null) {
+                        if (hw != null && !abandoned.get()) {
                             val bmp = hw.copy(Bitmap.Config.ARGB_8888, false)
                             hw.recycle()
                             val buf = ByteBuffer.allocate(8 + bmp.width * bmp.height * 4).order(ByteOrder.LITTLE_ENDIAN)
@@ -61,7 +69,7 @@ class Bridge(
                             bmp.recycle()
                             out.set(buf.array())
                         }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) { // OutOfMemoryError too: don't let a callback kill the app
                         warn("screenshot conversion failed", e)
                     } finally {
                         result.hardwareBuffer.close()
@@ -74,11 +82,20 @@ class Bridge(
                     latch.countDown()
                 }
             })
-            latch.await(5, TimeUnit.SECONDS)
-            out.get()?.let { return it }
-            RunLog.line("W", "screenshot attempt ${it + 1} failed (code ${err.get()})")
-            // the system allows about three screenshots a second
-            Thread.sleep(if (err.get() == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) 350 else 600)
+            if (!latch.await(5, TimeUnit.SECONDS)) abandoned.set(true)
+            // getAndSet(null): system_server keeps the callback (and so `out`) reachable over binder
+            // until its own GC runs, which leaked every 10 MB screenshot until the app ran out of memory.
+            out.getAndSet(null)?.let {
+                lastShotMs = System.currentTimeMillis()
+                return it
+            }
+            if (err.get() == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                intervalMs = (intervalMs + 120).coerceAtMost(1500)
+                RunLog.line("D", "screenshot too soon, spacing them ${intervalMs} ms apart")
+            } else {
+                RunLog.line("W", "screenshot attempt ${it + 1} failed (code ${err.get()})")
+                Thread.sleep(600)
+            }
         }
         return null
     }

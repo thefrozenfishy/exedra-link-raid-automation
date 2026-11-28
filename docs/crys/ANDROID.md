@@ -51,6 +51,15 @@ PowerShell, so the file isn't re-encoded):
 Lines tagged `CrysReader` are the app's; a native crash shows as `DEBUG`/`libc` lines with
 `crys_android` in the backtrace.
 
+### Known pitfalls
+
+- **Screenshot leak (fixed 2026-11-28):** the first APK died with `OutOfMemoryError` about 18 s
+  into a run (heap at 256 MB, ~25 full screenshots alive). `takeScreenshot` callbacks stay
+  reachable from system_server over binder until *its* GC runs, so anything the callback holds
+  (the 10 MB pixel array) leaks. `Bridge.capture` now takes the array out with `getAndSet(null)`
+  and drops screenshots that arrive after their wait timed out. Don't capture big objects in
+  binder callbacks.
+
 ## Building and releasing
 
 `docs/release-workflow.yml` (copy it over `.github/workflows/release.yml`) builds the APK on every
