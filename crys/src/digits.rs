@@ -124,6 +124,12 @@ pub fn segment_glyphs(bw: &GrayImage) -> Vec<GrayImage> {
         let x1 = right.min(c.left + c.width + 15);
         let y0 = c.top.saturating_sub(15);
         let y1 = h.min(c.top + c.height + 15);
+        if x1 <= x0 || y1 <= y0 {
+            // Overlapping components (noise on a busy screen) leave no room for this one. Before
+            // this check the box came out reversed and the release build asked for ~370 GB,
+            // which killed the app without a word (Android log just stops at a level read).
+            continue;
+        }
         // keep only this component's pixels inside the box (neighbours may poke in)
         let mut g = GrayImage::new(x1 - x0, y1 - y0);
         for y in y0..y1 {

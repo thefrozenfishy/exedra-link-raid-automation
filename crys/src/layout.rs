@@ -47,9 +47,12 @@ impl PxRect {
         x >= self.x0 && x < self.x1 && y >= self.y0 && y < self.y1
     }
     /// Integer pixel bounds clamped to a `w`x`h` frame.
+    /// (x0 <= x1 and y0 <= y1: a rect off the frame or reversed comes out empty instead of
+    /// underflowing in the caller.)
     pub fn clamp_px(&self, w: u32, h: u32) -> (u32, u32, u32, u32) {
         let c = |v: f32, m: u32| v.round().clamp(0.0, m as f32) as u32;
-        (c(self.x0, w), c(self.y0, h), c(self.x1, w), c(self.y1, h))
+        let (x0, y0) = (c(self.x0, w), c(self.y0, h));
+        (x0, y0, c(self.x1, w).max(x0), c(self.y1, h).max(y0))
     }
 }
 

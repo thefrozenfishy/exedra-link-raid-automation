@@ -469,3 +469,36 @@ fn grid_page_shift_is_measured() {
     assert!((rows - 3.67).abs() < 0.12, "moved {rows:.2} rows");
     assert_eq!(grid_shift(&a, &a, expected, step), 0.0);
 }
+
+/// A busy screen gave the digit reader overlapping blobs, the glyph box came out reversed and the
+/// release build asked for ~370 GB, killing the Android app mid-run. Noise and off-screen rects
+/// must just read.
+#[test]
+fn digit_reader_survives_noise_and_odd_rects() {
+    use crys_kernel::layout::{Layout, Platform as Os, PxRect};
+    use crys_kernel::vision::Frame;
+    use image::{Rgb, RgbImage};
+    let mut seed = 7u64;
+    for _ in 0..200 {
+        let (w, h) = (1 + (seed % 50) as u32, 1 + (seed % 30) as u32);
+        let mut img = RgbImage::new(w, h);
+        for p in img.pixels_mut() {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let v = if seed % 2 == 0 { 0 } else { 255 };
+            *p = Rgb([v, v, v]);
+        }
+        let _ = crys_kernel::digits::read_digits(&img);
+    }
+    let frame = Frame::new(1024, 576, vec![90; 1024 * 576 * 4]);
+    let l = Layout::new(1024, 576, Os::Pc);
+    for r in [
+        PxRect { x0: 1424.0, y0: 985.0, x1: 785.0, y1: 591.0 },
+        PxRect { x0: -50.0, y0: -50.0, x1: -10.0, y1: -10.0 },
+        PxRect { x0: 1000.0, y0: 500.0, x1: 1100.0, y1: 700.0 },
+    ] {
+        let c = crys_kernel::imgops::crop_v1(&frame, &l, r);
+        let _ = crys_kernel::digits::read_digits(&c);
+    }
+}
