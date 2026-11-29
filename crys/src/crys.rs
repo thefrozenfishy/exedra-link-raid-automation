@@ -215,6 +215,13 @@ pub fn truncation_ambiguous(text: &str, names: &[String]) -> bool {
     names.iter().filter(|n| key(n) == k).count() > 1
 }
 
+/// Did the game cut this text off ("…", "—", "..." at the end, after OCR clean-up)?
+pub fn looks_cut_off(text: &str) -> bool {
+    let t = clean_stat_text(text);
+    let t = t.trim_end();
+    t.ends_with(|c: char| "—–-…".contains(c)) || t.ends_with("...")
+}
+
 /// [`fuzzy_match`] plus how many characters matched (to pick the better of several OCR reads).
 pub fn fuzzy_match_scored(text: &str, names: &[String]) -> Option<(String, f64)> {
     if let Some(r) = match_truncated(text, names) {
@@ -281,7 +288,8 @@ enum Section {
 
 #[derive(Debug)]
 enum PanelRead {
-    Found(String, Vec<String>),
+    /// Crys name, sub-stats, and which of them were guesses (cut-off text, [`looks_cut_off`]).
+    Found(String, Vec<String>, Vec<usize>),
     /// "Select a Crystalis ability.": the clicked crys is the one in the slot.
     Same,
     /// Not (fully) on screen, or no line OCR available.
@@ -318,6 +326,9 @@ pub struct CrysReader<'a, P: Platform> {
     /// The output file: kioku -> {crys -> [subcrys], "meta": {...}}
     pub result: Map<String, Value>,
     seen_this_run: BTreeSet<String>,
+    /// This kioku's sub-stats that were cut off in the game and filled in: crys -> [slot index].
+    /// Written to `meta.guessed`, so the Toolbox can keep what it already has for those.
+    guessed: Map<String, Value>,
     save: Box<dyn FnMut(&Map<String, Value>) + 'a>,
 }
 
@@ -340,6 +351,7 @@ impl<'a, P: Platform> CrysReader<'a, P> {
             frame: None,
             result: existing,
             seen_this_run: BTreeSet::new(),
+            guessed: Map::new(),
             save: Box::new(save),
         })
     }
@@ -487,7 +499,15 @@ impl<'a, P: Platform> CrysReader<'a, P> {
 
     /// Returns whether the list moved (false = it was already at that end).
     fn scroll(&mut self, notches: i32, at: &str) -> PResult<bool> {
-        let (x, y) = self.point(at);
+        let (mut x, y) = self.point(at);
+        if at == "crys_list_scroll" {
+            // through the gap between the first two columns: a phone swipe ends with a stop tap,
+            // which must not land on a crys (an "In Use" one pops up a toast that eats taps)
+            let cols = self.grid_columns();
+            if cols.len() >= 2 {
+                x = (cols[0] + cols[1]) / 2.0;
+            }
+        }
         let watch = if at == "crys_list_scroll" { "stock_grid" } else { "right_panel" };
         let before = self.thumb(watch)?;
         // scroll_location (detail panel) scrolls only go to its top/bottom; the grid pages exactly
@@ -661,10 +681,6 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         grid_columns(&self.layout, &self.regions)
     }
 
-    fn grid_point(&self, cols: &[f32], x: usize, y: usize) -> (f32, f32) {
-        (cols[x], self.point(&format!("crys_nr_0_{y}")).1)
-    }
-
     /// v1 `is_colour_around_button_purple` -> (is_purple, is_muted).
     pub fn colour_around(&mut self, name: &str, icon_scale: f32) -> PResult<(bool, bool)> {
         let (x, y) = self.point(name);
@@ -790,6 +806,7 @@ impl<'a, P: Platform> CrysReader<'a, P> {
             return Ok(PanelRead::NotVisible);
         }
         let mut subs = vec![];
+        let mut guessed = vec![];
         for (k, (col, row)) in SUB_BOXES.into_iter().enumerate() {
             let [fx0, fx1] = SUB_COL_X[col];
             let cy = by + SUB_ROW_DY[row] * s;
@@ -803,6 +820,13 @@ impl<'a, P: Platform> CrysReader<'a, P> {
             // the read that matches a sub-stat name best (cut-off texts via the "." rule)
             let m = best_match(&texts, &self.names.subcrys);
             self.log(LogLevel::Debug, format!("panel sub {k}: ocr {texts:?} -> {m:?}"));
+            // a guess: the game cut the text off and no read shows the whole name
+            if let Some(name) = &m {
+                let exact = texts.iter().any(|t| clean_stat_text(t).eq_ignore_ascii_case(name));
+                if !exact && texts.iter().any(|t| looks_cut_off(t)) {
+                    guessed.push(subs.len());
+                }
+            }
             if texts.iter().any(|t| truncation_ambiguous(t, &self.names.subcrys)) {
                 self.log(LogLevel::Debug, format!("{name}: sub-stat {m:?} is cut off and ambiguous, took the highest"));
             }
@@ -813,7 +837,10 @@ impl<'a, P: Platform> CrysReader<'a, P> {
             }
         }
         self.log(LogLevel::Debug, format!("panel {section:?}: {name} {subs:?}"));
-        Ok(PanelRead::Found(name, subs))
+        if !guessed.is_empty() {
+            self.log(LogLevel::Debug, format!("panel {section:?}: {name} sub-stats {guessed:?} are cut off, guessed"));
+        }
+        Ok(PanelRead::Found(name, subs, guessed))
     }
 
     /// Read a section, scrolling the panel down (one swipe at a time) if it isn't fully visible.
@@ -860,95 +887,119 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         }
         let cols = self.grid_columns();
         let ncols = cols.len();
+        // the 4 visible rows' centres; list row j is at row0 + j * step - scrolled
+        let row0 = self.point("crys_nr_0_0").1;
+        let step = self.point("crys_nr_0_1").1 - row0;
+        let last = self.point("crys_nr_0_3").1;
         self.log(LogLevel::Debug, format!("Stock grid has {ncols} columns"));
-        let (mut x, mut y) = (0usize, 0usize);
-        let mut break_next = false;
-        loop {
-            let pos = format!("crys_grid_{x}_{y}");
-            let (px, py) = self.grid_point(&cols, x, y);
-            let (mut purple, mut muted) = self.colour_around_at(&pos, px, py, 1.0)?;
-            if purple {
-                break;
-            }
-            let mut eq_idx = 0;
-            while muted && eq_idx < 3 {
-                self.click_name(&format!("equipped_crys_{eq_idx}_pos"))?;
-                (purple, muted) = self.colour_around_at(&pos, px, py, 1.0)?;
-                eq_idx += 1;
-            }
-            let _ = purple;
-            let layout = self.layout;
-            let (badge, bh) = in_use_badge(self.frame()?, &layout, px, py);
-            if badge {
-                // equipped on this kioku: read with the slots; clicking it only pops up a toast
-                self.log(LogLevel::Debug, format!("{pos} is In Use (badge {:.2},{:.2},{:.2}), skipped", bh.h / 360.0, bh.s, bh.v));
-                if self.advance_grid(&mut x, &mut y, ncols, &mut break_next)? {
+        let mut scrolled = 0.0f32;
+        let mut pages = 0;
+        let mut j = 0usize;
+        'rows: loop {
+            let py = row0 + j as f32 * step - scrolled;
+            if py > last + 0.15 * step {
+                // next page; how far it really moved is measured (a phone swipe falls short)
+                if pages >= MAX_GRID_PAGES {
                     break;
                 }
-                if eq_idx != 0 {
-                    self.click_name("equipped_crys_0_pos")?;
+                let moved = self.page_grid(&cols, row0, last, step)?;
+                pages += 1;
+                if moved < 0.3 * step {
+                    break; // end of the list
                 }
+                scrolled += moved;
                 continue;
             }
-            self.click_at(&pos, px, py)?;
-            let section = if has_crys_equipped { Section::Bottom } else { Section::Top };
-            let mut name = None;
-            match self.read_panel_scrolling(section)? {
-                Some(PanelRead::Found(n, subs)) => {
-                    if !crys.contains_key(&n) {
-                        crys.insert(n.clone(), json!(subs));
-                    }
-                    name = Some(n);
+            for x in 0..ncols {
+                let pos = format!("crys_grid_{x}_{j}");
+                let px = cols[x];
+                let layout = self.layout;
+                let (badge, bh) = in_use_badge(self.frame()?, &layout, px, py);
+                if badge {
+                    // equipped on this kioku: read with the slots; clicking it pops up "Currently
+                    // set to another slot." and the game ignores the next tap
+                    self.log(LogLevel::Debug, format!("{pos} is In Use (badge {:.2},{:.2},{:.2}), skipped", bh.h / 360.0, bh.s, bh.v));
+                    continue;
                 }
-                Some(PanelRead::Same) => {} // the slot's own crys; read with the equipped ones
-                Some(PanelRead::NotVisible) | None => {
-                    // v1: scrolled to the bottom (read_panel_scrolling already did), fixed rows
-                    let idx: Vec<u32> = if has_crys_equipped { (0..=4).rev().collect() } else { vec![0] };
-                    for i in idx {
-                        let region = format!("crys_name_{}equipped_{i}", if has_crys_equipped { "un" } else { "" });
-                        if let Some(n) = self.fuzzy(&region, List::Crys)? {
-                            name = Some(n);
-                            break;
-                        }
-                    }
-                    if let Some(n) = &name {
-                        if !crys.contains_key(n) {
-                            let subs = self.read_sub_crys(!has_crys_equipped)?;
-                            crys.insert(n.clone(), json!(subs));
-                        }
-                    }
+                let (purple, mut muted) = self.colour_around_at(&pos, px, py, 1.0)?;
+                if purple {
+                    break 'rows;
                 }
+                // v1: a dimmed crys can't go in the selected slot; select another slot first
+                let mut eq_idx = 0;
+                while muted && eq_idx < 3 {
+                    self.click_name(&format!("equipped_crys_{eq_idx}_pos"))?;
+                    (_, muted) = self.colour_around_at(&pos, px, py, 1.0)?;
+                    eq_idx += 1;
+                }
+                self.click_at(&pos, px, py)?;
+                let name = self.read_clicked_crys(has_crys_equipped, &mut crys)?;
+                if eq_idx != 0 {
+                    // back to the top slot so equips don't get shuffled around forever
+                    self.click_name("equipped_crys_0_pos")?;
+                }
+                self.log(LogLevel::Debug, format!("On {x},{j} found {name:?}"));
             }
-            if self.advance_grid(&mut x, &mut y, ncols, &mut break_next)? {
-                break;
-            }
-            if eq_idx != 0 {
-                // back to the top slot so equips don't get shuffled around forever
-                self.click_name("equipped_crys_0_pos")?;
-            }
-            self.log(LogLevel::Debug, format!("On {x},{y} found {name:?}"));
+            j += 1;
         }
         Ok(crys)
     }
 
-    /// Next grid cell; after the last of 4 rows, page the grid once (v1). True = done.
-    fn advance_grid(&mut self, x: &mut usize, y: &mut usize, ncols: usize, break_next: &mut bool) -> PResult<bool> {
-        *x = (*x + 1) % ncols;
-        *y = (*y + usize::from(*x == 0)) % 4;
-        if *x == 0 && *y == 0 {
-            if *break_next {
-                return Ok(true);
+    /// Read the crys just clicked in the grid into `crys` (first sighting wins). Returns its name.
+    fn read_clicked_crys(&mut self, has_crys_equipped: bool, crys: &mut Map<String, Value>) -> PResult<Option<String>> {
+        let section = if has_crys_equipped { Section::Bottom } else { Section::Top };
+        let mut name = None;
+        match self.read_panel_scrolling(section)? {
+            Some(PanelRead::Found(n, subs, guessed)) => {
+                if !crys.contains_key(&n) {
+                    crys.insert(n.clone(), json!(subs));
+                    if !guessed.is_empty() {
+                        self.guessed.insert(n.clone(), json!(guessed));
+                    }
+                }
+                name = Some(n);
             }
-            self.scroll(10, "crys_list_scroll")?;
-            *break_next = true;
+            Some(PanelRead::Same) => {} // the slot's own crys; read with the equipped ones
+            Some(PanelRead::NotVisible) | None => {
+                // v1: scrolled to the bottom (read_panel_scrolling already did), fixed rows
+                let idx: Vec<u32> = if has_crys_equipped { (0..=4).rev().collect() } else { vec![0] };
+                for i in idx {
+                    let region = format!("crys_name_{}equipped_{i}", if has_crys_equipped { "un" } else { "" });
+                    if let Some(n) = self.fuzzy(&region, List::Crys)? {
+                        name = Some(n);
+                        break;
+                    }
+                }
+                if let Some(n) = &name {
+                    if !crys.contains_key(n) {
+                        let subs = self.read_sub_crys(!has_crys_equipped)?;
+                        crys.insert(n.clone(), json!(subs));
+                    }
+                }
+            }
         }
-        Ok(false)
+        Ok(name)
+    }
+
+    /// Page the Stock grid (10 wheel notches = 4 rows on PC; a phone swipe of the same length
+    /// moves less) and return how far it really moved, in px, by comparing the grid before and
+    /// after ([`grid_shift`]).
+    fn page_grid(&mut self, cols: &[f32], row0: f32, last: f32, step: f32) -> PResult<f32> {
+        let strip = grid_strip_rect(cols, row0, last, step, &self.layout);
+        let before = grid_strip(self.frame()?, strip);
+        self.scroll(10, "crys_list_scroll")?;
+        let after = grid_strip(self.frame()?, strip);
+        let expected = 10.0 * self.layout.len(NOTCH_REF_PX);
+        let moved = grid_shift(&before, &after, expected, step);
+        self.log(LogLevel::Debug, format!("grid paged {moved:.0} px ({:.2} rows, asked {:.2})", moved / step, expected / step));
+        Ok(moved)
     }
 
     fn read_crys_for_kioku(&mut self, kioku: &str) -> PResult<Vec<Option<String>>> {
         let has = self.fuzzy("topside_crys_0_name", List::Crys)?.is_some();
         self.transition("crys_set_button", 6000)?;
         self.log(LogLevel::Debug, format!("has_crys_equipped = {has}"));
+        self.guessed = Map::new();
         let scanned = self.scan_all_unequipped_crys(has)?;
         self.result.insert(kioku.to_string(), Value::Object(scanned));
 
@@ -961,15 +1012,20 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                 let mut eq = None;
                 if !purple {
                     let found = match self.read_panel(Section::Top)? {
-                        PanelRead::Found(n, subs) => Some((n, subs)),
+                        PanelRead::Found(n, subs, g) => Some((n, subs, g)),
                         _ => match self.fuzzy("crys_name_equipped_0", List::Crys)? {
-                            Some(n) => Some((n, self.read_sub_crys(true)?)),
+                            Some(n) => Some((n, self.read_sub_crys(true)?, vec![])),
                             None => None,
                         },
                     };
-                    if let Some((n, subs)) = found {
+                    if let Some((n, subs, g)) = found {
                         if let Some(Value::Object(m)) = self.result.get_mut(kioku) {
                             m.insert(n.clone(), json!(subs));
+                        }
+                        if g.is_empty() {
+                            self.guessed.remove(&n);
+                        } else {
+                            self.guessed.insert(n.clone(), json!(g));
                         }
                         eq = Some(n);
                     }
@@ -1067,18 +1123,21 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                     let msg = format!("For {kioku} found {n} crys, where {rolled} have substats rolled.");
                     self.p.log(LogLevel::Info, &msg);
                 }
+                let guessed = std::mem::take(&mut self.guessed);
                 let entry = self.result.get_mut(&kioku).unwrap().as_object_mut().unwrap();
-                entry.insert(
-                    "meta".into(),
-                    json!({
-                        "equipOrder": equip_order,
-                        "ascension": ascension,
-                        "kiokuLevel": kioku_level,
-                        "magicLevel": magic_level,
-                        "specialLvl": special,
-                        "version": self.opts.version,
-                    }),
-                );
+                let mut meta = json!({
+                    "equipOrder": equip_order,
+                    "ascension": ascension,
+                    "kiokuLevel": kioku_level,
+                    "magicLevel": magic_level,
+                    "specialLvl": special,
+                    "version": self.opts.version,
+                });
+                // crys -> sub-stat slots that were cut off in the game; the Toolbox keeps what it
+                // has for those when it's the same stat. Always written ({} = nothing guessed), so
+                // the Toolbox can tell this from files of readers that didn't record guesses.
+                meta["guessed"] = Value::Object(guessed);
+                entry.insert("meta".into(), meta);
                 let msg = format!(
                     "For {kioku}: Ascension {ascension}, Kioku lvl {kioku_level:?}, Magic lvl {magic_level:?}, Special lvl {special:?}"
                 );
@@ -1098,6 +1157,81 @@ pub fn colour_around(frame: &Frame, layout: &Layout, x: f32, y: f32, icon_scale:
     let r = layout.len(1920.0 / 34.0 * icon_scale);
     let hsv = frame.mean_rgb(PxRect { x0: x - r, y0: y - r, x1: x + r, y1: y + r }).hsv();
     (hsv.h / 360.0 > 0.75, hsv.s < 0.5, hsv)
+}
+
+/// Most grid pages per kioku (v1 read 2 pages; purple crys or the end of the list stop sooner).
+const MAX_GRID_PAGES: usize = 12;
+/// One wheel notch in ref px (the shells use the same value to turn notches into swipes).
+pub const NOTCH_REF_PX: f32 = 72.6;
+
+/// The part of the screen compared before/after paging: the 4 visible rows across all columns.
+pub fn grid_strip_rect(cols: &[f32], row0: f32, last: f32, step: f32, layout: &Layout) -> PxRect {
+    let r = layout.len(80.0);
+    PxRect {
+        x0: cols.first().copied().unwrap_or(0.0) - r,
+        x1: cols.last().copied().unwrap_or(0.0) + r,
+        y0: row0 - 0.5 * step,
+        y1: last + 0.5 * step,
+    }
+}
+
+/// Gray copy of `rect` scaled to ~120 px tall (enough to register a scroll, fast to compare).
+/// Returns (pixels row-major, width, height, px per sample).
+pub fn grid_strip(frame: &Frame, rect: PxRect) -> (Vec<f32>, usize, usize, f32) {
+    let (x0, y0, x1, y1) = rect.clamp_px(frame.width, frame.height);
+    let k = (((y1 - y0) as f32) / 120.0).max(1.0);
+    let (w, h) = (((x1 - x0) as f32 / k) as usize, ((y1 - y0) as f32 / k) as usize);
+    let mut out = vec![0f32; w * h];
+    for ty in 0..h {
+        for tx in 0..w {
+            let px = frame.pixel(x0 + (tx as f32 * k) as u32, y0 + (ty as f32 * k) as u32);
+            out[ty * w + tx] = 0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32;
+        }
+    }
+    (out, w, h, k)
+}
+
+/// How far (screen px) the grid content moved up between two strips of the same rect.
+/// [MEASURED 2026-11-29, phone video] rows of gold crys look alike, so comparing the strips only
+/// gives the shift modulo one row (matches at 124, 305, 488 px, all equally good), and a page
+/// moves ~3.7 rows, leaving too little overlap to see the real one (669 px). So: the phase within
+/// a row from the images, the number of whole rows from `expected` (the swipe falls short by about
+/// a third of a row, well within half a row). 0 when the content didn't move (end of the list).
+pub fn grid_shift(a: &(Vec<f32>, usize, usize, f32), b: &(Vec<f32>, usize, usize, f32), expected: f32, step: f32) -> f32 {
+    let (pa, w, h, k) = (&a.0, a.1, a.2, a.3);
+    let pb = &b.0;
+    if w == 0 || h < 8 || b.1 != w || b.2 != h || step <= 0.0 {
+        return 0.0;
+    }
+    let diff = |d: usize| {
+        let rows = h - d;
+        let mut sum = 0f32;
+        for y in 0..rows {
+            let ra = &pa[(y + d) * w..(y + d + 1) * w];
+            let rb = &pb[y * w..(y + 1) * w];
+            sum += ra.iter().zip(rb).map(|(p, q)| (p - q).abs()).sum::<f32>();
+        }
+        sum / (rows * w) as f32
+    };
+    // didn't move: the strips are (nearly) the same
+    let still = diff(0);
+    if still < 3.0 {
+        return 0.0;
+    }
+    // best shift within one row and a bit (plenty of overlap), as the phase within a row
+    let max_d = (((1.2 * step) / k) as usize).min(h / 2);
+    let (mut best_d, mut best) = (0usize, still);
+    for d in 1..=max_d {
+        let v = diff(d);
+        if v < best {
+            best = v;
+            best_d = d;
+        }
+    }
+    let phase = (best_d as f32 * k).rem_euclid(step);
+    // the whole rows from the expected distance
+    let n = ((expected - phase) / step).round().max(0.0);
+    phase + n * step
 }
 
 /// Stock grid column centres, left to right.
@@ -1135,10 +1269,15 @@ pub fn ascension_lit(frame: &Frame, layout: &Layout, x: f32, y: f32) -> (bool, c
 /// blocks taps for a moment (the next cell got skipped); both are read with the equipped slots
 /// anyway, so the scan skips badged cells. Badge mean saturation 0.29 (blue) / 0.52 (red), an
 /// unbadged corner 0.07. Returns (badge, hsv).
+/// Only the badge's lower half is sampled: after paging, the top row's badge can be half under
+/// the grid's top edge (PC video, 2026-11-29). A badge is blue (hue ~212) or red (~0/360); the
+/// gold selection ring around a clicked crys reaches into the same spot with similar saturation
+/// (0.23) but a gold hue (~40), so the hue tells them apart.
 pub fn in_use_badge(frame: &Frame, layout: &Layout, x: f32, y: f32) -> (bool, crate::vision::Hsv) {
-    let r = PxRect { x0: x + layout.len(-76.0), y0: y + layout.len(-80.0), x1: x + layout.len(-24.0), y1: y + layout.len(-64.0) };
+    let r = PxRect { x0: x + layout.len(-76.0), y0: y + layout.len(-70.0), x1: x + layout.len(-24.0), y1: y + layout.len(-62.0) };
     let hsv = frame.mean_rgb(r).hsv();
-    (hsv.s > 0.2 && hsv.v > 0.45, hsv)
+    let badge_hue = hsv.h < 20.0 || hsv.h > 150.0;
+    (hsv.s > 0.18 && hsv.v > 0.4 && badge_hue, hsv)
 }
 
 #[derive(Clone, Copy)]

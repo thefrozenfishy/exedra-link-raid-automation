@@ -332,6 +332,16 @@ fn crys_in_use_badges_are_seen() {
         let seen: Vec<bool> = grid_columns(&l, &r).iter().map(|&x| in_use_badge(&f, &l, x, y).0).collect();
         assert_eq!(seen, want, "{path}");
     }
+    // PC after paging (overshot ~0.15 row): the top row's blue badge is half under the grid's top
+    // edge, and the selected crys next to it has the gold ring (not a badge)
+    let l = Layout::new(1024, 576, Platform::Pc);
+    let f = load("tests/assets/crys_stock_paged_pc_1024x576.png");
+    let cols = grid_columns(&l, &r);
+    let step = 0.168 * 576.0;
+    for (y, want) in [(152.0, vec![false, true, false, false]), (152.0 + step, vec![true, false, false, false])] {
+        let seen: Vec<bool> = cols.iter().map(|&x| in_use_badge(&f, &l, x, y).0).collect();
+        assert_eq!(seen, want, "paged PC row at {y}");
+    }
 }
 
 #[test]
@@ -382,6 +392,14 @@ fn sub_stats_from_real_ocr_reads() {
         assert_eq!(best_match(&reads, &n.subcrys).as_deref(), Some(want), "{reads:?}");
     }
     assert_eq!(best_match(&v("", ""), &n.subcrys), None);
+    // cut-off texts are flagged as guesses (meta.guessed), whole ones aren't
+    use crys_kernel::crys::looks_cut_off;
+    for t in ["+ Increases HPrecovery by 2—", "Increases HPrecoveryamountby3.—", "Increases HP recovery amount by 1. ...", "Increases HP recovery amount b…"] {
+        assert!(looks_cut_off(t), "{t}");
+    }
+    for t in ["Increases SPD by 4.", "• ATK+IO", "Increases debuff hit rate by 2.5%.", "Increases HP recovery amount by 2%."] {
+        assert!(!looks_cut_off(t), "{t}");
+    }
     // "by 1. …" is 1.2% or 1.5%: nothing visible tells them apart, the highest is taken
     assert_eq!(best_match(&v("Increases HP recovery amount by 1. ...", ""), &n.subcrys).as_deref(), Some("Increases HP recovery amount by 1.5%."));
     assert_eq!(best_match(&v("Increases break effect by 5. ...", ""), &n.subcrys).as_deref(), Some("Increases break effect by 5.8%."));
@@ -428,4 +446,26 @@ fn toolbox_link_packs_the_reading() {
     let link = toolbox_link(json);
     assert!(link.starts_with("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys?crys="), "{link}");
     std::fs::write(std::env::temp_dir().join("crys_link.txt"), &link).unwrap();
+}
+
+/// Paging the Stock grid on the phone (frames of a screen recording, 2026-11-29, 2340x1080 with a
+/// 111 px cutout, scaled to 480x221): the swipe moved 3.67 rows, not 4, so the next row sits a
+/// third of a row lower than the first row's spot. The measurement must find that, and "no move".
+#[test]
+fn grid_page_shift_is_measured() {
+    use crys_kernel::crys::{grid_shift, grid_strip, grid_strip_rect, NOTCH_REF_PX};
+    let k = 480.0 / 2340.0;
+    let l = Layout::new(480, 221, Platform::Mobile).with_safe_area(111.0 * k, 111.0 * k);
+    let r = Regions::crys();
+    let cols = grid_columns(&l, &r);
+    let row0 = r.tap_point(&l, "crys_nr_0_0").unwrap().1;
+    let step = r.tap_point(&l, "crys_nr_0_1").unwrap().1 - row0;
+    let last = r.tap_point(&l, "crys_nr_0_3").unwrap().1;
+    let rect = grid_strip_rect(&cols, row0, last, step, &l);
+    let a = grid_strip(&load("tests/assets/stock_page_40_5_phone_480x221.png"), rect);
+    let b = grid_strip(&load("tests/assets/stock_page_42_5_phone_480x221.png"), rect);
+    let expected = 10.0 * l.len(NOTCH_REF_PX);
+    let rows = grid_shift(&a, &b, expected, step) / step;
+    assert!((rows - 3.67).abs() < 0.12, "moved {rows:.2} rows");
+    assert_eq!(grid_shift(&a, &a, expected, step), 0.0);
 }

@@ -100,6 +100,31 @@ characters as fit, then "…". A visible "." after the number means a decimal fo
 the highest is taken, so the result is consistent.
 Empty sub-stat boxes (only the ✦ bullet) are crys with nothing rolled: `[]` is correct.
 
+Guesses are recorded: every kioku's `meta.guessed` maps crys -> sub-stat slots whose text was cut
+off and no read showed it whole (`crys::looks_cut_off`), `{}` when there were none (always
+written, so the Toolbox can tell new files from old ones). The Toolbox's import
+(`exedra-dmg-calc/src/utils/crysImport.ts`, `keepOverGuess`) keeps the value it already has when
+the import guessed *the same stat* (HP recovery 2% stays, a guessed 8% is ignored); a guess still
+fills an empty slot or replaces a different stat. For files without `guessed` it treats changes
+within "Increases HP recovery amount by …" (the only text long enough to be cut off) as guesses.
+
+## Paging the Stock grid
+
+v1 read 4 rows, paged with 10 wheel notches (= exactly 4 rows on PC) and assumed the grid moved
+4 rows. A phone swipe of the same length falls short (~3.7 rows: touch slop + springs), so every
+row after the first page sat a third of a row low: the "In Use" check looked at the wrong spot,
+an In-Use crys got tapped ("Currently set to another slot." swallows the next tap) and crys were
+skipped. Now (`scan_all_unequipped_crys`):
+
+- list row j is at `row0 + j*step - scrolled`; when the next row is below the 4th row's spot the
+  grid is paged and `scrolled` grows by what it really moved (`page_grid` / `grid_shift`);
+- rows of gold crys look alike, so before/after images only give the shift within one row; whole
+  rows come from the swipe length (off by ~1/3 row, safely under 1/2). No movement = end of list;
+- the swipe (and its stop tap) runs through the gap between the first two columns, so the tap
+  never lands on a crys;
+- In-Use cells are skipped before the v1 "dimmed crys: select another slot" step, so they no
+  longer make it cycle through the slots.
+
 ## Ascension
 
 Lit ascension icons are bright gold (mean v 0.96), unlit ones dark gray (v 0.20, saturation ~0,
@@ -111,9 +136,12 @@ blurred art behind the panel was light; `crys::ascension_lit` uses brightness (v
 Crys equipped on the current kioku carry an "In Use" badge on the top-left of their grid cell:
 red = the selected slot's own crys, blue = one in another slot. Clicking a blue one only pops up
 "Currently set to another slot." and the game ignores taps until it fades, so the next cell got
-skipped. The scan skips every badged cell (`crys::in_use_badge`: mean saturation of the badge
-box > 0.2, measured 0.29 blue / 0.52 red / 0.07 none); those crys are read from the equipped
-slots afterwards anyway.
+skipped. The scan skips every badged cell (`crys::in_use_badge`); those crys are read from the
+equipped slots afterwards anyway. Only the badge's lower half is sampled (after a page the top
+row's badge can be half under the grid's top edge) and it must be blue or red: the gold ring of
+the selected crys reaches the same spot with similar saturation. A badge that is still missed
+is harmless on its own: those crys are dimmed, so the v1 slot switch selects their slot and the
+click reads as the slot's own crys.
 
 ## Waiting
 
