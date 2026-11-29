@@ -143,12 +143,48 @@ class Bridge(
 
     fun tap(x: Float, y: Float): Boolean = gesture(Path().apply { moveTo(x, y) }, 60)
 
-    /** Swipe, then a short tap where the finger ended so the list stops instead of coasting. */
+    /**
+     * Drag, then keep the finger still for a moment before lifting, so the list stops where the
+     * drag ended instead of coasting. (This used to be a short tap at the end of the drag, which on
+     * Bebe-O'-Lantern's Stock panel landed on her EX crys and opened its popup, ending the run.)
+     */
     fun swipe(x: Float, y0: Float, y1: Float, ms: Int): Boolean {
-        val moved = gesture(Path().apply { moveTo(x, y0); lineTo(x, y1) }, ms.toLong())
-        Thread.sleep(50)
-        tap(x, y1)
-        return moved
+        val overlay = service as? CrysService
+        overlay?.passThrough(true)
+        try {
+            val drag = GestureDescription.StrokeDescription(
+                Path().apply { moveTo(x, y0); lineTo(x, y1) }, 0, ms.toLong(), true,
+            )
+            if (!dispatchStroke(drag, ms.toLong())) return false
+            // same finger, not moving: no speed left at release, so no fling
+            val hold = drag.continueStroke(Path().apply { moveTo(x, y1) }, 0, HOLD_MS, false)
+            return dispatchStroke(hold, HOLD_MS)
+        } finally {
+            overlay?.passThrough(false)
+        }
+    }
+
+    private fun dispatchStroke(stroke: GestureDescription.StrokeDescription, durationMs: Long): Boolean {
+        val latch = CountDownLatch(1)
+        val ok = AtomicBoolean(false)
+        val g = GestureDescription.Builder().addStroke(stroke).build()
+        val sent = service.dispatchGesture(g, object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                ok.set(true)
+                latch.countDown()
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                latch.countDown()
+            }
+        }, null)
+        if (!sent) {
+            RunLog.line("W", "gesture was not dispatched")
+            return false
+        }
+        latch.await(durationMs + 3000, TimeUnit.MILLISECONDS)
+        if (!ok.get()) RunLog.line("W", "gesture was cancelled")
+        return ok.get()
     }
 
     /** JSON [{"t": text, "r": [x0, y0, x1, y1]}] in image pixels. */
@@ -230,5 +266,8 @@ class Bridge(
 
     companion object {
         const val TAG = "CrysReader"
+
+        /** How long a swipe holds still at its end before lifting (see [swipe]). */
+        const val HOLD_MS = 250L
     }
 }

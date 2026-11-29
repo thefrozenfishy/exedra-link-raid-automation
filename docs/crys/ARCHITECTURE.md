@@ -154,7 +154,8 @@ docs/TESTING.md. Slow captures (adb) need fewer still frames.
 v1's wheel point is level with the kioku screen's tab bar, where a swipe is ignored, and the
 Stock screen's Save button row starts at ~0.86 h. Swipes therefore stay between 6 % of the height
 below the wheel point and 0.84 h (`layout::phone_swipes`, shared by adb and the app), end with a
-short tap so the list doesn't coast, and "scroll to the end" is one swipe after which the reader
+short hold (the finger stays still 250 ms before lifting) so the list doesn't coast; it used to be a
+tap, which on Bebe-O'-Lantern opened her EX crys popup and ended the run, and "scroll to the end" is one swipe after which the reader
 checks the screen and asks again if needed.
 
 ## Status

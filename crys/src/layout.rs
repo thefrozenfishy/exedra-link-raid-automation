@@ -124,7 +124,7 @@ impl Layout {
     }
 }
 
-/// One phone swipe: finger from (x, y0) to (x, y1), followed by a short tap at the end point
+/// One phone swipe: finger from (x, y0) to (x, y1), then held still at the end point (Android shell: no fling, and no tap)
 /// (touching a Unity ScrollRect zeroes its velocity, so the list stops instead of coasting).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swipe {

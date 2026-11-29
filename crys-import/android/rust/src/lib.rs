@@ -6,7 +6,7 @@
 //! Kotlin side (io.github.thefrozenfishy.crysreader.Bridge):
 //!   capture(): ByteArray           8-byte header (u32 LE width, height) + RGBA pixels
 //!   tap(x: Float, y: Float): Boolean
-//!   swipe(x: Float, y0: Float, y1: Float, ms: Int): Boolean   swipe, then a short tap at the end
+//!   swipe(x: Float, y0: Float, y1: Float, ms: Int): Boolean   drag, then hold still (no fling, no tap)
 //!   ocrLines(rgba: ByteArray, w: Int, h: Int): String         JSON [{"t": text, "r": [x0,y0,x1,y1]}]
 //!   safeInset(): Float              display-cutout inset in px (used left and right)
 //!   log(level: Int, msg: String)    0 debug, 1 info, 2 warn, 3 error

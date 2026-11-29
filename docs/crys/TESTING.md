@@ -54,7 +54,8 @@ crys_reader --phone --debug      # the real run, same flow as on PC
   Then: swipes started on the tab bar (v1's wheel point is level with the tabs) and were ignored, so
   the start-up "scroll the Crystalis tab to the top" never happened. Swipes now use `input swipe`
   (every Android version; `input motionevent` isn't everywhere), start 6% of the screen height
-  below the wheel point inside the list, and end with a short tap so the list doesn't coast on.
+  below the wheel point inside the list, and hold still at the end so the list doesn't coast on (no tap: a tap there once opened
+  an EX crys popup).
   "Scroll to the end" is one swipe over the whole list height; the reader then checks the screen
   and only swipes again if needed (panel not readable yet / list still moving towards the top).
 - The scroll between the two Stock grid pages is the one phone setting not measured yet: if the
