@@ -5,9 +5,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -38,7 +36,9 @@ import kotlin.math.hypot
  *   reader never reads or taps;
  * - the bubble: a small circle with a spinner and the number of kioku read. Drag it anywhere; on
  *   release it snaps to the nearest left/right edge (the cutout/edge strips the reader doesn't use).
- *   Tap it to open the panel. Start minimises to the bubble.
+ *   Tap it to open the panel. Start minimises to the bubble. While dragging, a ✕ target appears at
+ *   the bottom; dropping the bubble on it closes the overlay (and stops a run). Opening the app's
+ *   "Open the game" / "Show the panel" brings it back.
  *
  * The overlay is made touch-transparent while the reader's own taps and swipes run, so it can never
  * swallow them. Screenshots do include it, which is why it lives at the edges.
@@ -57,6 +57,9 @@ class CrysService : AccessibilityService() {
     private lateinit var stop: Button
     private lateinit var share: Button
     private lateinit var lp: WindowManager.LayoutParams
+    private lateinit var p: Palette
+    private var closeTarget: FrameLayout? = null
+    private lateinit var closeLp: WindowManager.LayoutParams
 
     private var worker: Thread? = null
     private var paused = false
@@ -71,6 +74,9 @@ class CrysService : AccessibilityService() {
     /** True while a run is going (MainActivity won't edit the output file then). */
     val running: Boolean get() = worker != null
 
+    /** False after the bubble was dropped on ✕. */
+    val overlayShown: Boolean get() = root != null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -84,8 +90,7 @@ class CrysService : AccessibilityService() {
 
     override fun onDestroy() {
         if (worker != null) Native.stop()
-        root?.let { wm()?.removeView(it) }
-        root = null
+        hideOverlay()
         instance = null
         super.onDestroy()
     }
@@ -132,31 +137,16 @@ class CrysService : AccessibilityService() {
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
-    private val bg = Color.argb(215, 22, 22, 32)
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        setTextColor(Color.WHITE)
-        minHeight = 0
-        minimumHeight = 0
-        minWidth = 0
-        minimumWidth = 0
-        setPadding(dp(14), dp(6), dp(14), dp(6))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(Color.argb(255, 70, 70, 96))
+    private fun button(label: String, accent: Boolean = false, onClick: () -> Unit) =
+        Look.button(this, p, label, accent, small = true, onClick = onClick).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(6) }
         }
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(6) }
-        setOnClickListener { onClick() }
-    }
 
     private fun white(size: Float) = TextView(this).apply {
-        setTextColor(Color.WHITE)
+        setTextColor(p.text)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
     }
 
@@ -191,18 +181,113 @@ class CrysService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - rx
                     val dy = e.rawY - ry
-                    if (!dragging && hypot(dx, dy) > dp(8)) dragging = true
+                    if (!dragging && hypot(dx, dy) > dp(8)) {
+                        dragging = true
+                        showCloseTarget()
+                    }
                     if (dragging) {
                         lp.x = (x0 + dx).toInt().coerceIn(0, maxOf(0, screenW() - v.width))
                         lp.y = (y0 + dy).toInt().coerceIn(0, maxOf(0, screenH() - v.height))
                         root?.let { wm()?.updateViewLayout(it, lp) }
+                        highlightClose(overClose(v))
                     }
                 }
-                MotionEvent.ACTION_UP -> if (dragging) snap(v) else onTap()
-                MotionEvent.ACTION_CANCEL -> if (dragging) snap(v)
+                MotionEvent.ACTION_UP -> if (dragging) drop(v) else onTap()
+                MotionEvent.ACTION_CANCEL -> if (dragging) drop(v)
             }
             true
         }
+    }
+
+    private fun drop(v: View) {
+        val close = overClose(v)
+        hideCloseTarget()
+        if (close) closeOverlay() else snap(v)
+    }
+
+    // ---- the ✕ target shown at the bottom while the bubble is dragged
+
+    private val closeSize get() = dp(64)
+
+    private fun showCloseTarget() {
+        if (closeTarget != null) return
+        val x = white(22f).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+        }
+        val label = white(11f).apply {
+            text = "Close"
+            gravity = Gravity.CENTER
+        }
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(x)
+            addView(label)
+        }
+        val t = FrameLayout(this).apply {
+            background = Look.oval(this@CrysService, p.overlay, p.borderStrong)
+            elevation = dp(6).toFloat()
+            addView(inner, FrameLayout.LayoutParams(closeSize, closeSize, Gravity.CENTER))
+        }
+        closeLp = WindowManager.LayoutParams(
+            closeSize,
+            closeSize,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(28)
+        }
+        wm()?.addView(t, closeLp)
+        closeTarget = t
+        closeHot = false
+        t.alpha = 0f
+        t.animate().alpha(1f).setDuration(150).start()
+    }
+
+    private fun hideCloseTarget() {
+        closeTarget?.let { wm()?.removeView(it) }
+        closeTarget = null
+    }
+
+    /** Is the dragged bubble's centre close to the ✕ target? */
+    private fun overClose(v: View): Boolean {
+        if (closeTarget == null) return false
+        val bx = lp.x + v.width / 2f
+        val by = lp.y + v.height / 2f
+        val tx = screenW() / 2f
+        val ty = screenH() - dp(28) - closeSize / 2f
+        return hypot(bx - tx, by - ty) < dp(70)
+    }
+
+    private var closeHot = false
+
+    private fun highlightClose(on: Boolean) {
+        val t = closeTarget ?: return
+        if (on != closeHot) {
+            closeHot = on
+            val scale = if (on) 1.2f else 1f
+            t.animate().scaleX(scale).scaleY(scale).setDuration(100).start()
+            t.background = Look.oval(this, if (on) p.danger else p.overlay, if (on) p.danger else p.borderStrong)
+        }
+    }
+
+    /** Dropped on ✕: stop a run and remove the overlay until the app shows it again. */
+    private fun closeOverlay() {
+        if (worker != null) {
+            Native.setPaused(false)
+            Native.stop()
+            RunLog.line("I", "overlay closed, stopping")
+        }
+        hideOverlay()
+    }
+
+    fun hideOverlay() {
+        hideCloseTarget()
+        root?.let { wm()?.removeView(it) }
+        root = null
     }
 
     private fun snap(v: View) {
@@ -220,8 +305,9 @@ class CrysService : AccessibilityService() {
         }
     }
 
-    private fun showOverlay() {
+    fun showOverlay() {
         if (root != null) return
+        p = Look.palette(this)
 
         // ---- panel
         status = white(13f).apply {
@@ -229,10 +315,10 @@ class CrysService : AccessibilityService() {
             maxLines = 3
         }
         count = white(11f).apply {
-            alpha = 0.75f
+            setTextColor(p.accent)
             setPadding(0, dp(2), 0, dp(6))
         }
-        primary = button("Start") { onPrimary() }
+        primary = button("Start", accent = true) { onPrimary() }
         stop = button("Stop") {
             Native.stop()
             status.text = "Stopping after this step..."
@@ -249,10 +335,7 @@ class CrysService : AccessibilityService() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(bg)
-            }
+            background = Look.rounded(this@CrysService, p.overlay, 24, p.borderStrong)
             elevation = dp(6).toFloat()
             addView(status)
             addView(count)
@@ -262,10 +345,13 @@ class CrysService : AccessibilityService() {
         // ---- bubble
         spinner = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
             isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+            indeterminateTintList = ColorStateList.valueOf(p.accent)
             layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
-        bubbleIcon = white(14f).apply { gravity = Gravity.CENTER }
+        bubbleIcon = white(14f).apply {
+            gravity = Gravity.CENTER
+            setTextColor(p.accent)
+        }
         bubbleCount = white(10f).apply { gravity = Gravity.CENTER }
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -275,11 +361,7 @@ class CrysService : AccessibilityService() {
             addView(bubbleCount)
         }
         bubble = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(bg)
-                setStroke(dp(2), Color.argb(160, 255, 255, 255))
-            }
+            background = Look.oval(this@CrysService, p.overlay, p.borderStrong)
             elevation = dp(6).toFloat()
             addView(inner, FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.CENTER))
             layoutParams = FrameLayout.LayoutParams(bubbleSize, bubbleSize)

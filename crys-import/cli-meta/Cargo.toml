@@ -13,6 +13,8 @@ crys-kernel = { path = "../../kernel" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 serde_json = "1"
 ctrlc = "3"
+# The overlay (bubble + settings panel). glow = OpenGL, no extra DLLs; x11 only matters off Windows.
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "x11"] }
 
 [build-dependencies]
 # Embeds icon.ico into crys_reader.exe (Windows builds only, see build.rs).
@@ -29,6 +31,7 @@ windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Storage_Xps",
+    "Win32_System_Console",
     "Win32_System_WinRT",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",

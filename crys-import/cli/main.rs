@@ -1,9 +1,12 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! crys_reader: reads every kioku's crystalis, levels and ascension into my_crys*.json.
 //!
-//! Usage (PC, same as the old Python exe): open any kioku on the Crystalis tab, crys sorted gold
-//! first, then run `crys_reader.exe`. Ctrl+Shift+Q stops (progress is saved per kioku).
+//! Usage (PC): open any kioku on the Crystalis tab, crys sorted gold first, then run
+//! `crys_reader.exe`: a small overlay opens with the settings and Start / Pause / Stop.
+//! Ctrl+Shift+Q also stops (progress is saved per kioku).
 //!
-//!   crys_reader [--debug] [--target <window title>] [--auto] [--filename <name>] [--skip-crys]
+//!   crys_reader [--debug] [--target <window title>] [--sleep <n>]      the overlay (default)
+//!   crys_reader --auto [--filename <name>] [--skip-crys]               no overlay, console only
 //!   crys_reader --phone [--serial <id>] [--safe <l>,<r>] [--notch-px <n>]   read an Android phone over adb
 //!
 //! Troubleshooting:
@@ -14,6 +17,7 @@
 //!   --regions <override.toml>  --sleep <multiplier>
 
 mod adb;
+mod gui;
 #[cfg(windows)]
 mod window;
 #[cfg(windows)]
@@ -32,14 +36,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Replaced by the release workflow (same scheme as the Python exe: "v<run number>").
-const VERSION: &str = "vDEV";
+pub const VERSION: &str = "vDEV";
 
 /// Phone only: wheel notch length in reference px for the swipe that replaces the wheel.
 /// v1 pages the 4-row crys grid with 10 notches; rows are 0.168 * 1080 = 181 ref px apart,
 /// so a page (4 rows) = 72.6 px/notch. [UNCERTAIN] tune with `scroll` if pages over/undershoot.
 const DEFAULT_NOTCH_PX: f32 = 72.6;
 
-struct Args {
+#[derive(Clone)]
+pub struct Args {
     cmd: Option<String>,
     pos: Vec<String>,
     phone: bool,
@@ -164,8 +169,20 @@ struct Shell {
     notch_px: f32,
     sleep_mult: f32,
     stop: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+    hooks: Option<Arc<dyn Hooks>>,
     log: Option<std::fs::File>,
     debug: bool,
+}
+
+/// What the overlay wants to hear from a run.
+pub trait Hooks: Send + Sync {
+    /// Info/warn/error lines (and debug ones, ignored by the overlay).
+    fn status(&self, level: LogLevel, msg: &str);
+    /// Number of kioku in the result file after each save.
+    fn progress(&self, kioku: usize);
+    /// Around every click/scroll: `true` = let mouse input pass through the overlay window.
+    fn input(&self, through: bool);
 }
 
 fn ts() -> String {
@@ -178,7 +195,11 @@ fn perr(e: String) -> PlatformError {
 }
 
 impl Shell {
+    /// Stop check, and the pause point: while paused, wait here (stop still works).
     fn stopped(&self) -> PResult<()> {
+        while self.pause.load(Ordering::Relaxed) && !self.stop.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
         if self.stop.load(Ordering::Relaxed) {
             Err(PlatformError::Stopped)
         } else {
@@ -225,11 +246,19 @@ impl Platform for Shell {
         let pause = (100.0 * self.sleep_mult) as u64;
         match &self.backend {
             #[cfg(windows)]
-            Backend::Window(w) => match action {
-                Action::Tap { x, y } => w.click(x, y),
-                Action::Scroll { x, y, notches, .. } => w.scroll(x, y, notches, pause),
+            Backend::Window(w) => {
+                if let Some(h) = &self.hooks {
+                    h.input(true);
+                }
+                let r = match action {
+                    Action::Tap { x, y } => w.click(x, y),
+                    Action::Scroll { x, y, notches, .. } => w.scroll(x, y, notches, pause),
+                };
+                if let Some(h) = &self.hooks {
+                    h.input(false);
+                }
+                r.map_err(perr)
             }
-            .map_err(perr),
             Backend::Phone(adb) => {
                 let _ = pause;
                 match action {
@@ -264,6 +293,9 @@ impl Platform for Shell {
         if level != LogLevel::Debug || self.debug {
             println!("{line}");
         }
+        if let Some(h) = &self.hooks {
+            h.status(level, msg);
+        }
         if let Some(f) = &mut self.log {
             let _ = writeln!(f, "{line}");
         }
@@ -281,10 +313,22 @@ impl Platform for Shell {
     }
 
     fn http_get(&mut self, url: &str) -> Option<String> {
-        // curl.exe ships with Windows 10+.
-        let out = std::process::Command::new("curl").args(["-fsSL", "--max-time", "10", url]).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        http_get(url)
     }
+}
+
+pub fn http_get(url: &str) -> Option<String> {
+    // curl.exe ships with Windows 10+.
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args(["-fsSL", "--max-time", "10", url]);
+    #[cfg(windows)]
+    {
+        // no console window flashing up from the overlay
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 fn save_frame(f: &Frame, path: &Path) -> Result<(), String> {
@@ -340,43 +384,51 @@ fn new_shell(a: &Args, backend: Backend, layout: Layout, stop: Arc<AtomicBool>) 
     if a.debug {
         println!("OCR: {}", ocr.name());
     }
-    Ok(Shell { backend, ocr: Some(ocr), layout, notch_px: a.notch_px, sleep_mult: a.sleep, stop, log: open_log(a), debug: a.debug })
+    Ok(Shell {
+        backend,
+        ocr: Some(ocr),
+        layout,
+        notch_px: a.notch_px,
+        sleep_mult: a.sleep,
+        stop,
+        pause: Arc::new(AtomicBool::new(false)),
+        hooks: None,
+        log: open_log(a),
+        debug: a.debug,
+    })
 }
 
 fn load_names(shell: &mut Shell) -> CrysNames {
     if let (Some(s), Some(ab)) = (shell.http_get(crys::STYLE_URL), shell.http_get(crys::ABILITY_URL)) {
         match CrysNames::from_master_lists(&s, &ab) {
             Ok(n) => return n,
-            Err(e) => println!("Online name lists unreadable ({e}), using the bundled copy"),
+            Err(e) => shell.log(LogLevel::Debug, &format!("Online name lists unreadable ({e}), using the bundled copy")),
         }
     } else {
-        println!("Could not download the latest name lists, using the bundled copy");
+        shell.log(LogLevel::Debug, "Could not download the latest name lists, using the bundled copy");
     }
     CrysNames::bundled()
 }
 
-fn check_version(shell: &mut Shell) {
-    let Some(body) = shell.http_get("https://api.github.com/repos/thefrozenfishy/exedra-crys-reader/releases/latest") else { return };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else { return };
-    if let Some(tag) = v.get("tag_name").and_then(|t| t.as_str()) {
-        let latest = format!("v{}", tag.trim_start_matches("version-"));
-        if latest != VERSION && VERSION != "vDEV" {
-            println!("New version available: {latest}, you are on {VERSION}");
-            println!("Get it on https://github.com/thefrozenfishy/exedra-crys-reader/releases/tag/{tag}");
-        }
+/// `(latest version, release page)` when a newer release than this exe exists.
+pub fn newer_version() -> Option<(String, String)> {
+    let body = http_get("https://api.github.com/repos/thefrozenfishy/exedra-crys-reader/releases/latest")?;
+    let v = serde_json::from_str::<serde_json::Value>(&body).ok()?;
+    let tag = v.get("tag_name")?.as_str()?;
+    let latest = format!("v{}", tag.trim_start_matches("version-"));
+    (latest != VERSION && VERSION != "vDEV")
+        .then(|| (latest, format!("https://github.com/thefrozenfishy/exedra-crys-reader/releases/tag/{tag}")))
+}
+
+fn check_version() {
+    if let Some((latest, url)) = newer_version() {
+        println!("New version available: {latest}, you are on {VERSION}");
+        println!("Get it on {url}");
     }
 }
 
-fn read_line(prompt: &str) -> String {
-    print!("{prompt}");
-    let _ = std::io::stdout().flush();
-    let mut s = String::new();
-    let _ = std::io::stdin().read_line(&mut s);
-    s.trim().to_string()
-}
-
 /// my_crys.json, my_crys_2.json, ... sorted by number (v1 `find_crys_files`).
-fn crys_files() -> Vec<(u32, PathBuf)> {
+pub fn crys_files() -> Vec<(u32, PathBuf)> {
     let mut v: Vec<(u32, PathBuf)> = std::fs::read_dir(".")
         .into_iter()
         .flatten()
@@ -392,53 +444,24 @@ fn crys_files() -> Vec<(u32, PathBuf)> {
     v
 }
 
-/// v1 `choose_result_file`.
-fn choose_result_file(a: &Args) -> (PathBuf, serde_json::Map<String, serde_json::Value>) {
-    let existing = crys_files();
-    let new_name = match existing.iter().map(|(n, _)| *n).max() {
+/// The next free name: my_crys.json, then my_crys_2.json, ...
+pub fn new_result_name() -> PathBuf {
+    match crys_files().iter().map(|(n, _)| *n).max() {
         None => PathBuf::from("my_crys.json"),
         Some(n) => PathBuf::from(format!("my_crys_{}.json", n + 1)),
-    };
-    if a.auto || a.filename.is_some() {
-        let p = a.filename.as_ref().map(|f| PathBuf::from(if f.ends_with(".json") { f.clone() } else { format!("{f}.json") }));
-        let p = p.unwrap_or(new_name);
-        let loaded = std::fs::read_to_string(&p).map(|t| crys::load_result(&t)).unwrap_or_default();
-        println!("Using {} ({} kioku already in it)", p.display(), loaded.len());
-        return (p, loaded);
     }
-    if existing.is_empty() {
-        println!("No old file found, creating {}", new_name.display());
-        return (new_name, Default::default());
-    }
-    println!("Found existing crys file(s).");
-    println!("    If you select an old file you will add new characters to that list, while skipping characters already added.");
-    println!("    Which one do you want to use?");
-    println!("  1. New file (will be saved as {})", new_name.display());
-    for (i, (_, p)) in existing.iter().enumerate() {
-        println!("  {}. {}", i + 2, p.display());
-    }
-    let max = existing.len() + 1;
-    let choice = loop {
-        let r = read_line(&format!("Enter a number 1-{max} [default 1]: "));
-        if r.is_empty() {
-            break 1;
-        }
-        match r.parse::<usize>() {
-            Ok(n) if (1..=max).contains(&n) => break n,
-            _ => println!("Please enter a number between 1 and {max}, or just press enter."),
-        }
-    };
-    if choice == 1 {
-        println!("Creating new file {}", new_name.display());
-        return (new_name, Default::default());
-    }
-    let p = existing[choice - 2].1.clone();
-    let text = std::fs::read_to_string(&p).unwrap_or_default();
-    let loaded = crys::load_result(&text);
-    if loaded.is_empty() && !text.trim().is_empty() {
-        println!("Could not parse {}, starting with an empty result", p.display());
-    }
-    println!("Adding to existing file {} with {} existing entries", p.display(), loaded.len());
+}
+
+pub fn load_result_file(p: &Path) -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read_to_string(p).map(|t| crys::load_result(&t)).unwrap_or_default()
+}
+
+/// Console mode: `--filename` (continued if it exists) or a new file.
+fn choose_result_file(a: &Args) -> (PathBuf, serde_json::Map<String, serde_json::Value>) {
+    let p = a.filename.as_ref().map(|f| PathBuf::from(if f.ends_with(".json") { f.clone() } else { format!("{f}.json") }));
+    let p = p.unwrap_or_else(new_result_name);
+    let loaded = load_result_file(&p);
+    println!("Using {} ({} kioku already in it)", p.display(), loaded.len());
     (p, loaded)
 }
 
@@ -446,28 +469,45 @@ fn choose_result_file(a: &Args) -> (PathBuf, serde_json::Map<String, serde_json:
 fn install_stop(stop: &Arc<AtomicBool>) {
     let s = stop.clone();
     ctrlc::set_handler(move || s.store(true, Ordering::Relaxed)).ok();
+    watch_hotkey(stop);
+}
+
+/// Ctrl+Shift+Q sets `stop`; the watcher ends once `stop` is set (by it or anything else).
+pub fn watch_hotkey(stop: &Arc<AtomicBool>) {
     #[cfg(windows)]
     {
         let s = stop.clone();
-        std::thread::spawn(move || loop {
-            if window::hotkey_down('q') {
-                s.store(true, Ordering::Relaxed);
-                return;
+        std::thread::spawn(move || {
+            while !s.load(Ordering::Relaxed) {
+                if window::hotkey_down('q') {
+                    s.store(true, Ordering::Relaxed);
+                }
+                std::thread::sleep(Duration::from_millis(50));
             }
-            std::thread::sleep(Duration::from_millis(50));
         });
     }
+    #[cfg(not(windows))]
+    let _ = stop;
 }
 
 // ------------------------------------------------------------------ commands
 
-fn cmd_read(a: &Args) -> Result<(), String> {
-    println!("Reading all crys and subcrys, let the game be until this terminates naturally.");
-    println!("    There are potentially hundreds or thousands of crys based on your active filter,");
-    println!("    so this can take a long time (ca 4 sec per crys / up to 2 min per kioku).");
-    println!("Press Ctrl+Shift+Q to stop early; kioku already read are saved.");
+/// How a read ended.
+pub enum Outcome {
+    Done(usize),
+    Stopped(usize),
+}
 
-    let stop = Arc::new(AtomicBool::new(false));
+/// One full read into `file` (PC window, or the phone with `--phone`). Shared by the overlay and
+/// the console mode. Progress is saved to `file` after every kioku.
+pub fn read(
+    a: &Args,
+    file: &Path,
+    existing: serde_json::Map<String, serde_json::Value>,
+    stop: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+    hooks: Option<Arc<dyn Hooks>>,
+) -> Result<Outcome, String> {
     let (backend, layout) = if a.phone {
         let adb = connect_phone(a)?;
         let f = adb.screencap()?;
@@ -479,35 +519,51 @@ fn cmd_read(a: &Args) -> Result<(), String> {
     } else {
         pc_backend(a)?
     };
-    let mut shell = new_shell(a, backend, layout, stop.clone())?;
+    let mut shell = new_shell(a, backend, layout, stop)?;
+    shell.pause = pause;
+    shell.hooks = hooks.clone();
     shell.log(LogLevel::Debug, &format!("version {VERSION}, layout {}x{} safe {}/{}", layout.width, layout.height, layout.safe_left, layout.safe_right));
-    check_version(&mut shell);
     let names = load_names(&mut shell);
-    let (file, existing) = choose_result_file(a);
-    let skip_crys = a.skip_crys || (!a.auto && matches!(read_line("Only read levels, skip crys? [y/N]: ").to_lowercase().as_str(), "y" | "yes"));
-    install_stop(&stop);
 
-    let opts = CrysOptions { skip_crys, sleep_multiplier: a.sleep, version: VERSION.into(), debug: a.debug };
-    let file2 = file.clone();
+    let opts = CrysOptions { skip_crys: a.skip_crys, sleep_multiplier: a.sleep, version: VERSION.into(), debug: a.debug };
+    let file2 = file.to_path_buf();
+    let hooks2 = hooks.clone();
     let save = move |m: &serde_json::Map<String, serde_json::Value>| {
         if let Err(e) = std::fs::write(&file2, crys::result_to_json(m)) {
             eprintln!("could not save {}: {e}", file2.display());
         }
+        if let Some(h) = &hooks2 {
+            h.progress(m.len());
+        }
     };
     let mut reader = CrysReader::new(&mut shell, regions(a)?, names, opts, existing, save).map_err(|e| format!("{e:?}"))?;
     let res = reader.run();
-    std::fs::write(&file, crys::result_to_json(&reader.result)).map_err(|e| e.to_string())?;
+    let n = reader.result.len();
+    std::fs::write(file, crys::result_to_json(&reader.result)).map_err(|e| e.to_string())?;
     match res {
-        Ok(()) => {
-            println!("Done, saved {}", file.display());
-            Ok(())
-        }
-        Err(PlatformError::Stopped) => {
-            println!("Stopped, saved {}", file.display());
-            Ok(())
-        }
-        Err(e) => Err(format!("{e:?} (progress saved to {})", file.display())),
+        Ok(()) => Ok(Outcome::Done(n)),
+        Err(PlatformError::Stopped) => Ok(Outcome::Stopped(n)),
+        Err(PlatformError::NoGame(m)) | Err(PlatformError::Other(m)) => Err(format!("{m} (progress saved to {})", file.display())),
     }
+}
+
+/// Console mode (`--auto`, `--phone`).
+fn cmd_read(a: &Args) -> Result<(), String> {
+    println!("Reading all crys and subcrys, let the game be until this terminates naturally.");
+    println!("    There are potentially hundreds or thousands of crys based on your active filter,");
+    println!("    so this can take a long time (ca 4 sec per crys / up to 2 min per kioku).");
+    println!("Press Ctrl+Shift+Q (or Ctrl+C) to stop early; kioku already read are saved.");
+    check_version();
+    let (file, existing) = choose_result_file(a);
+    let stop = Arc::new(AtomicBool::new(false));
+    install_stop(&stop);
+    let r = read(a, &file, existing, stop.clone(), Arc::new(AtomicBool::new(false)), None);
+    stop.store(true, Ordering::Relaxed); // ends the hotkey watcher
+    match r? {
+        Outcome::Done(n) => println!("Done, {n} kioku saved in {}", file.display()),
+        Outcome::Stopped(n) => println!("Stopped, {n} kioku saved in {}", file.display()),
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -517,7 +573,7 @@ fn pc_backend(a: &Args) -> Result<(Backend, Layout), String> {
     let (_, _, cw, ch) = w.client_rect()?;
     let aspect = cw as f32 / ch.max(1) as f32;
     if (aspect - 16.0 / 9.0).abs() > 0.03 {
-        println!("WARNING: the game window is {cw}x{ch}, not 16:9. Positions may be off; set the game to a 16:9 window.");
+        return Err(format!("The game window is {cw}x{ch}, not 16:9. Set the game to a 16:9 window first."));
     }
     println!("Found \"{}\" ({cw}x{ch})", w.title());
     Ok((Backend::Window(w), Layout::new(cw, ch, Os::Pc)))
@@ -654,15 +710,39 @@ fn usage() -> String {
     include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n")
 }
 
+/// The exe is a Windows GUI program (no console of its own). Console modes print into the
+/// terminal they were started from, or a new console window when double-clicked.
+fn console() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Console::{AllocConsole, AttachConsole, ATTACH_PARENT_PROCESS};
+        if AttachConsole(ATTACH_PARENT_PROCESS).is_err() {
+            let _ = AllocConsole();
+        }
+    }
+}
+
 fn main() {
     let a = match parse_args() {
         Ok(a) => a,
         Err(e) => {
+            console();
             eprintln!("{e}\n{}", usage());
             std::process::exit(2);
         }
     };
+    let gui = a.cmd.is_none() && !a.auto && !a.phone;
+    if !gui {
+        console();
+    } else if a.debug {
+        // the overlay with a console beside it that shows every step
+        #[cfg(windows)]
+        unsafe {
+            let _ = windows::Win32::System::Console::AllocConsole();
+        }
+    }
     let r = match a.cmd.as_deref() {
+        None if gui => gui::run(a.clone()),
         None => cmd_read(&a),
         Some("check-phone") => cmd_check_phone(&a),
         Some("screenshot") => cmd_screenshot(&a),
@@ -675,10 +755,6 @@ fn main() {
     };
     if let Err(e) = r {
         eprintln!("An error occurred: {e}");
-        if a.cmd.is_none() && !a.auto {
-            // the exe is usually started by double-click: keep the window open
-            read_line("Press enter to close.");
-        }
         std::process::exit(1);
     }
 }

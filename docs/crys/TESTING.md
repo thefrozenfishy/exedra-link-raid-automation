@@ -16,12 +16,16 @@ OCR and numbers with the kernel's digit templates.
 
 ## 1. PC
 
-Exactly like the old exe: game in a 16:9 window, open any kioku on the **Crystalis** tab, crys sorted
-gold first, run `crys_reader.exe` (from a terminal in a folder where you want `my_crys*.json`).
+Game in a 16:9 window, open any kioku on the **Crystalis** tab, crys sorted gold first, run
+`crys_reader.exe` (in a folder where you want `my_crys*.json`): the overlay opens; Start there.
+`crys_reader --auto [--filename x] [--skip-crys]` is the old console flow without questions.
 
-- `--debug` prints every step (click, "settled right_panel after N ms", digit scores, OCR text) and
+- `--debug` opens a console beside the overlay that prints every step (click, "settled right_panel after N ms", digit scores, OCR text) and
   writes `debug/logs/`. Run the first test with it.
 - First lines to check: `OCR: Windows OCR` and `Found "MadokaExedra" (WxH)`.
+- Console commands (`check-phone`, `screenshot`, `--phone`, ...) print into the terminal they're
+  started from (the exe has no console of its own any more; the prompt may come back before the
+  output, use `start /wait crys_reader ...` in cmd to keep them in order).
 - Ctrl+Shift+Q stops; progress is saved after every kioku.
 - `crys_reader screenshot game.png` saves what the tool sees; `crys_reader overlay` draws the regions
   it reads on the current game screen (green = measured on PC and phone).

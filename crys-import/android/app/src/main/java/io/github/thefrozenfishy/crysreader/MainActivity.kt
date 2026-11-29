@@ -4,31 +4,31 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 
-/** Setup checklist, settings, open the game, and the result files. */
+/** Setup checklist, settings, open the game, the result files and the latest log, as cards. */
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
+    private lateinit var p: Palette
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        actionBar?.hide() // the page has its own title
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(24))
+            setPadding(dp(16), dp(20), dp(16), dp(32))
         }
         setContentView(ScrollView(this).apply { addView(root) })
     }
@@ -38,27 +38,57 @@ class MainActivity : Activity() {
         build()
     }
 
-    private fun dp(v: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+    private fun dp(v: Int) = Look.dp(this, v)
 
-    private fun heading(t: String) = root.addView(TextView(this).apply {
-        text = t
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(18), 0, dp(6))
-    })
+    /** Colours follow the phone's dark/light setting (re-read on every resume). */
+    private fun applyColours() {
+        p = Look.palette(this)
+        window.decorView.setBackgroundColor(p.bg)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = p.bg
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = p.bg
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (p.dark) 0 else light, light)
+    }
 
-    private fun para(t: String) = root.addView(TextView(this).apply {
-        text = t
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setPadding(0, dp(2), 0, dp(6))
-    })
+    // ------------------------------------------------------------------ building blocks
 
-    private fun action(label: String, onClick: () -> Unit) = root.addView(Button(this).apply {
-        text = label
-        isAllCaps = false
-        setOnClickListener { onClick() }
-    })
+    /** A rounded panel with a gold-tinted border and a small gold section title. */
+    private fun card(title: String, fill: LinearLayout.() -> Unit) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Look.rounded(this@MainActivity, p.panel, 18, p.border)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
+        }
+        c.addView(Look.text(this, p, title.uppercase(), 12f, p.accentStrong, bold = true).apply { letterSpacing = 0.08f })
+        c.fill()
+        root.addView(c)
+    }
+
+    private fun LinearLayout.para(t: String, color: Int = p.text, sp: Float = 14f) =
+        addView(Look.text(this@MainActivity, p, t, sp, color).apply { setPadding(0, dp(6), 0, dp(2)) })
+
+    private fun LinearLayout.action(label: String, accent: Boolean = false, onClick: () -> Unit) =
+        addView(Look.button(this@MainActivity, p, label, accent, onClick = onClick).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(8) }
+        })
+
+    private fun LinearLayout.buttonRow(vararg buttons: Pair<String, () -> Unit>) {
+        val row = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        for ((label, f) in buttons) {
+            row.addView(Look.button(this@MainActivity, p, label, small = true, onClick = f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            })
+        }
+        addView(row)
+    }
 
     private fun serviceEnabled(): Boolean {
         val me = ComponentName(this, CrysService::class.java)
@@ -66,117 +96,122 @@ class MainActivity : Activity() {
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 
+    // ------------------------------------------------------------------ the page
+
     private fun build() {
+        applyColours()
         root.removeAllViews()
-        root.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        para("Reads the crystalis, levels and ascension of every kioku into a file for TFF's Exedra Toolbox.")
+        root.addView(Look.text(this, p, getString(R.string.app_name), 26f, p.accent, bold = true))
+        root.addView(Look.text(this, p, "Reads the crystalis, levels and ascension of every kioku into a file for TFF's Exedra Toolbox.", 14f, p.muted)
+            .apply { setPadding(0, dp(4), 0, dp(4)) })
 
-        // ---- setup
-        heading("1. Setup")
-        if (serviceEnabled()) {
-            para("✓ Accessibility service is on. A small panel appears in the top-left corner of the screen; \"—\" turns it into a bubble you can drag along the edges.")
-        } else {
-            para("✗ Turn on the accessibility service. It takes the screenshots and does the taps while you watch; it only acts when you press Start.")
-            action("Open accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            para("Find \"Crys Reader\" under Installed apps / Downloaded apps and turn it on.\n\n" +
-                "If the switch is greyed out (\"Restricted setting\"): open App info below, tap ⋮ in the top-right corner, " +
-                "choose \"Allow restricted settings\", confirm, then come back and turn it on.")
-            action("Open app info") {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        card("1. Setup") {
+            if (serviceEnabled()) {
+                para("✓ Accessibility service is on.", p.success)
+                if (CrysService.instance?.overlayShown == false) {
+                    para("The panel is closed.", p.muted)
+                    action("Show the panel") { CrysService.instance?.showOverlay() }
+                } else {
+                    para("The panel sits in the top-left corner of the screen. Start shrinks it to a bubble you can drag along the edges; drag the bubble onto ✕ at the bottom to close it.", p.muted, 13f)
+                }
+            } else {
+                para("✗ Turn on the accessibility service. It takes the screenshots and does the taps while you watch; it only acts when you press Start.", p.danger)
+                action("Open accessibility settings", accent = true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                para("Find \"Crys Reader\" under Installed apps / Downloaded apps and turn it on.\n\n" +
+                    "If the switch is greyed out (\"Restricted setting\"): open App info below, tap ⋮ in the top-right corner, " +
+                    "choose \"Allow restricted settings\", confirm, then come back and turn it on.", p.muted, 13f)
+                action("Open app info") {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
             }
         }
 
-        // ---- settings
-        heading("2. Settings")
-        para("Output")
         val files = Store.files(this)
-        val current = Store.output(this)
-        val outputs = RadioGroup(this)
-        val newBtn = RadioButton(this).apply {
-            text = "New file (${Store.nextFile(this@MainActivity).name})"
-            id = View.generateViewId()
-            isChecked = current.isEmpty() || files.none { it.name == current }
-            setOnClickListener { Store.setOutput(this@MainActivity, "") }
-        }
-        outputs.addView(newBtn)
-        for (f in files) {
-            outputs.addView(RadioButton(this).apply {
-                text = "Continue ${f.name} (${Store.kiokuCount(f)} kioku, skips those already read)"
+        card("2. Settings") {
+            para("Output", p.muted, 13f)
+            val current = Store.output(this@MainActivity)
+            val outputs = RadioGroup(this@MainActivity)
+            outputs.addView(RadioButton(this@MainActivity).apply {
+                text = "New file (${Store.nextFile(this@MainActivity).name})"
                 id = View.generateViewId()
-                isChecked = f.name == current
-                setOnClickListener { Store.setOutput(this@MainActivity, f.name) }
+                Look.tint(p, this)
+                isChecked = current.isEmpty() || files.none { it.name == current }
+                setOnClickListener { Store.setOutput(this@MainActivity, "") }
             })
-        }
-        root.addView(outputs)
-
-        root.addView(CheckBox(this).apply {
-            text = "Only read levels (skip crys)"
-            isChecked = Store.skipCrys(this@MainActivity)
-            setOnCheckedChangeListener { _, v -> Store.setSkipCrys(this@MainActivity, v) }
-        })
-
-        para("Speed (slower if animations get cut off on your phone)")
-        val speeds = listOf("Normal" to 1f, "Slow" to 1.5f, "Very slow" to 2f)
-        val speedGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        val chosen = Store.speed(this)
-        for ((label, v) in speeds) {
-            speedGroup.addView(RadioButton(this).apply {
-                text = label
-                id = View.generateViewId()
-                isChecked = chosen == v
-                setOnClickListener { Store.setSpeed(this@MainActivity, v) }
-            })
-        }
-        root.addView(speedGroup)
-
-        // ---- run
-        heading("3. Run")
-        para("Open the game, go to any kioku's Crystalis tab (remove filters if you want all kioku, crys sorted gold first), " +
-            "then press Start on the panel in the top-left corner. Pause and Stop are there too; progress is saved after every kioku.")
-        action("Open the game") { openGame() }
-
-        // ---- results
-        heading("4. Results")
-        if (files.isEmpty()) {
-            para("No results yet.")
-        } else {
-            para("Import a file in the Exedra Toolbox (character-crys page). Share it to yourself, or save it to Downloads and pick it in the browser.")
-            for (f in files.reversed()) {
-                para("${f.name}: ${Store.kiokuCount(f)} kioku")
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(Button(this).apply {
-                    text = "Share"
-                    isAllCaps = false
-                    setOnClickListener { Store.share(this@MainActivity, f) }
+            for (f in files) {
+                outputs.addView(RadioButton(this@MainActivity).apply {
+                    text = "Continue ${f.name} (${Store.kiokuCount(f)} kioku, skips those already read)"
+                    id = View.generateViewId()
+                    Look.tint(p, this)
+                    isChecked = f.name == current
+                    setOnClickListener { Store.setOutput(this@MainActivity, f.name) }
                 })
-                row.addView(Button(this).apply {
-                    text = "Save to Downloads"
-                    isAllCaps = false
-                    setOnClickListener {
-                        val ok = try { Store.saveToDownloads(this@MainActivity, f) } catch (e: Exception) { false }
-                        Toast.makeText(this@MainActivity, if (ok) "Saved to Downloads/CrysReader" else "Could not save", Toast.LENGTH_SHORT).show()
-                    }
-                })
-                root.addView(row)
-                action("Remove kioku (to read them again)…") { removeKiokuDialog(f) }
             }
-            action("Open the Exedra Toolbox") {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys")))
+            addView(outputs)
+
+            addView(CheckBox(this@MainActivity).apply {
+                text = "Only read levels (skip crys)"
+                Look.tint(p, this)
+                isChecked = Store.skipCrys(this@MainActivity)
+                setOnCheckedChangeListener { _, v -> Store.setSkipCrys(this@MainActivity, v) }
+            })
+
+            para("Speed (slower if animations get cut off on your phone)", p.muted, 13f)
+            val speeds = listOf("Normal" to 1f, "Slow" to 1.5f, "Very slow" to 2f)
+            val speedGroup = RadioGroup(this@MainActivity).apply { orientation = RadioGroup.HORIZONTAL }
+            val chosen = Store.speed(this@MainActivity)
+            for ((label, v) in speeds) {
+                speedGroup.addView(RadioButton(this@MainActivity).apply {
+                    text = label
+                    id = View.generateViewId()
+                    Look.tint(p, this)
+                    isChecked = chosen == v
+                    setOnClickListener { Store.setSpeed(this@MainActivity, v) }
+                })
+            }
+            addView(speedGroup)
+        }
+
+        card("3. Run") {
+            para("Open the game, go to any kioku's Crystalis tab (remove filters if you want all kioku, crys sorted gold first), " +
+                "then press Start on the panel. Pause and Stop are there too; progress is saved after every kioku.", p.muted, 13f)
+            action("Open the game", accent = true) {
+                CrysService.instance?.showOverlay()
+                openGame()
             }
         }
 
-        // ---- logs
-        heading("Logs")
-        val log = RunLog.latest(this)
-        if (log == null) {
-            para("Every run writes a log (the last 5 are kept). If something goes wrong, share the latest one with TFF.")
-        } else {
-            para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with TFF.")
-            action("Share latest log") { Store.share(this, log, "text/plain") }
+        card("4. Results") {
+            if (files.isEmpty()) {
+                para("No results yet.", p.muted)
+            } else {
+                para("Import a file in the Exedra Toolbox (character-crys page). Share it to yourself, or save it to Downloads and pick it in the browser.", p.muted, 13f)
+                for (f in files.reversed()) {
+                    addView(Look.text(this@MainActivity, p, "${f.name}  ·  ${Store.kiokuCount(f)} kioku", 15f, p.text, bold = true)
+                        .apply { setPadding(0, dp(12), 0, 0) })
+                    buttonRow(
+                        "Share" to { Store.share(this@MainActivity, f) },
+                        "Save to Downloads" to {
+                            val ok = try { Store.saveToDownloads(this@MainActivity, f) } catch (e: Exception) { false }
+                            Toast.makeText(this@MainActivity, if (ok) "Saved to Downloads/CrysReader" else "Could not save", Toast.LENGTH_SHORT).show()
+                        },
+                        "Remove kioku…" to { removeKiokuDialog(f) },
+                    )
+                }
+                action("Open the Exedra Toolbox") {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys")))
+                }
+            }
+        }
+
+        card("Logs") {
+            val log = RunLog.latest(this@MainActivity)
+            if (log == null) {
+                para("Every run writes a log (the last 5 are kept). If something goes wrong, share the latest one with TFF.", p.muted, 13f)
+            } else {
+                para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with TFF.", p.muted, 13f)
+                action("Share latest log") { Store.share(this@MainActivity, log, "text/plain") }
+            }
         }
     }
 

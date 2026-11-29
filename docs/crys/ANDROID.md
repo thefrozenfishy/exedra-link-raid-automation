@@ -19,6 +19,8 @@
    always opens in the top-left corner); **—** on the panel turns it back into the bubble.
    Keep the bubble at the edges: screenshots include it, and the edge strips are the parts the
    reader doesn't read. It never blocks the reader's taps (it's touch-transparent during them).
+   To close it, drag the bubble onto the **✕** that appears at the bottom (stops a run too);
+   "Open the game" or "Show the panel" in the app brings it back.
 5. When it's done: **Share** on the panel, or in the app **Share** / **Save to Downloads**, then
    import the file on the Exedra Toolbox's character-crys page.
 6. To redo some kioku: in the app, **Remove kioku…** under the file, tick them, then Start again;
@@ -36,6 +38,11 @@
 - Overlay: one accessibility-overlay window holding either the panel or the bubble; `Bridge`
   sets `FLAG_NOT_TOUCHABLE` on it around each `dispatchGesture` so the gesture reaches the game.
   The bubble's side and height are remembered (`overlay` shared prefs).
+- `Look`: the Exedra Toolbox look (dark gray / gold / cream, rounded) for the app and the overlay,
+  dark or light following the phone (`Theme.DeviceDefault.DayNight`, so dialogs follow too).
+- Icon: adaptive (`mipmap-anydpi-v26/ic_launcher.xml`) with a `<monochrome>` layer, so themed
+  icons (Android 13+, Samsung's icon themes) tint it like the other apps; the PNG mipmaps are
+  for older launchers.
 - `RunLog`: the per-run log file. The reader runs on a thread with a 64 MB stack (Rust image
   work; Java threads default to about 1 MB) and the app asks for a large heap (full-screen
   screenshots are ~10 MB each).

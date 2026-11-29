@@ -2,13 +2,30 @@
 
 ```
 kernel/            crys-kernel: the reader (what to read, where to tap, when the screen is ready)
-shells/cli/        crys_reader.exe: PC game window, or a phone over adb (--phone)
+shells/cli/        crys_reader.exe: the overlay (gui.rs, egui) on the PC game window; console modes
+                   (--auto, --phone over adb, troubleshooting commands)
 shells/android/    the Android app: Kotlin UI + accessibility service, kernel via JNI (rust/)
 ```
 
 The kernel decides everything; a shell only implements `Platform` (`kernel/src/platform.rs`):
 `capture`, `ocr` / `ocr_lines`, `act` (tap / scroll), `sleep`, `log`, `layout`, `http_get`.
 The reading loop (`kernel/src/crys.rs`) runs on a worker thread and calls back into the shell.
+
+## Controls (both apps)
+
+Both shells show the same two-form overlay in the Exedra Toolbox look (dmg-calc `style.css`:
+`#1f1f1f`/`rgb(28,28,28)` panels, gold `#f6d485` accent, cream `#f8eed7` text, 12-24 px radii):
+a panel (settings / status / Pause, Stop) and a round bubble (spinner + kioku count).
+
+- PC (`shells/cli/src/gui.rs`): eframe/egui, transparent undecorated always-on-top window. The exe
+  is a Windows GUI program (`windows_subsystem = "windows"`); console modes attach to the parent
+  terminal or open a console (`main::console`), `--debug` adds a console beside the overlay.
+  Settings and the overlay position live in `crys_reader_settings.json`. The overlay is not in
+  the captures (PrintWindow), it is made mouse-transparent (`ViewportCommand::MousePassthrough`)
+  around every click/scroll via `Hooks::input`. Pause = `Shell::stopped` waits while paused.
+- Android (`CrysService`, `Look`): accessibility overlay; follows the phone's dark/light mode
+  (light = the same look on cream). Dragging the bubble shows a ✕ target at the bottom; dropping
+  it there stops a run and removes the overlay until the app shows it again.
 
 | | PC (`shells/cli`) | Phone over adb (`--phone`) | Android app |
 |---|---|---|---|
