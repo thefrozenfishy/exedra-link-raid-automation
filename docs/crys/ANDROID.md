@@ -14,10 +14,15 @@
 4. **Open the game**, go to any kioku's Crystalis tab (filters off for all kioku, crys sorted gold
    first) and press **Start** on the small panel in the top-left corner. Pause / Stop are there too;
    progress is saved after every kioku, and a stopped run continues the same file next time.
-   Press **◀** (or swipe the panel left) to tuck it into a small tab at the left edge that shows
-   a spinner and the number of kioku read; tap the tab (or swipe it right) to open it again.
+   Start shrinks the panel to a round bubble (spinner + number of kioku read). Drag the bubble
+   anywhere; it snaps to the nearest left/right edge. Tap it to open the panel again (the panel
+   always opens in the top-left corner); **—** on the panel turns it back into the bubble.
+   Keep the bubble at the edges: screenshots include it, and the edge strips are the parts the
+   reader doesn't read. It never blocks the reader's taps (it's touch-transparent during them).
 5. When it's done: **Share** on the panel, or in the app **Share** / **Save to Downloads**, then
    import the file on the Exedra Toolbox's character-crys page.
+6. To redo some kioku: in the app, **Remove kioku…** under the file, tick them, then Start again;
+   the run continues that file and only reads the ones that are missing.
 
 ## How it works
 
@@ -28,6 +33,9 @@
 - `Bridge`: what the kernel calls (capture, tap, swipe, ML Kit OCR with line boxes, cutout inset,
   log, save, HTTP for the name lists). `Native`: `run` / `stop` / `setPaused` into the Rust kernel.
 - `MainActivity`: setup checklist, settings, open the game, result files, latest log.
+- Overlay: one accessibility-overlay window holding either the panel or the bubble; `Bridge`
+  sets `FLAG_NOT_TOUCHABLE` on it around each `dispatchGesture` so the gesture reaches the game.
+  The bubble's side and height are remembered (`overlay` shared prefs).
 - `RunLog`: the per-run log file. The reader runs on a thread with a 64 MB stack (Rust image
   work; Java threads default to about 1 MB) and the app asks for a large heap (full-screen
   screenshots are ~10 MB each).

@@ -34,6 +34,20 @@ object Store {
         0
     }
 
+    /** Kioku names in a result file, alphabetical. */
+    fun kioku(f: File): List<String> = try {
+        JSONObject(f.readText()).keys().asSequence().toList().sortedBy { it.lowercase() }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** Drop these kioku from the file, so the next run that continues it reads them again. */
+    fun removeKioku(f: File, names: Collection<String>) {
+        val o = JSONObject(f.readText())
+        for (n in names) o.remove(n)
+        write(f, o.toString(2))
+    }
+
     /** Write via a temp file so a crash never leaves half a file. */
     fun write(f: File, text: String) {
         val tmp = File(f.parentFile, f.name + ".tmp")

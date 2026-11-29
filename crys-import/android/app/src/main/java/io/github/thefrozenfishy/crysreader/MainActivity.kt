@@ -1,6 +1,7 @@
 package io.github.thefrozenfishy.crysreader
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Typeface
@@ -17,6 +18,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 /** Setup checklist, settings, open the game, and the result files. */
 class MainActivity : Activity() {
@@ -76,7 +78,7 @@ class MainActivity : Activity() {
         // ---- setup
         heading("1. Setup")
         if (serviceEnabled()) {
-            para("✓ Accessibility service is on. A small panel appears in the top-left corner of the screen.")
+            para("✓ Accessibility service is on. A small panel appears in the top-left corner of the screen; \"—\" turns it into a bubble you can drag along the edges.")
         } else {
             para("✗ Turn on the accessibility service. It takes the screenshots and does the taps while you watch; it only acts when you press Start.")
             action("Open accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -160,6 +162,7 @@ class MainActivity : Activity() {
                     }
                 })
                 root.addView(row)
+                action("Remove kioku (to read them again)…") { removeKiokuDialog(f) }
             }
             action("Open the Exedra Toolbox") {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys")))
@@ -175,6 +178,41 @@ class MainActivity : Activity() {
             para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with the developer.")
             action("Share latest log") { Store.share(this, log, "text/plain") }
         }
+    }
+
+    /**
+     * Pick kioku to drop from [f]. Continuing that file afterwards reads only those again
+     * (the reader skips kioku already in the file).
+     */
+    private fun removeKiokuDialog(f: File) {
+        if (CrysService.instance?.running == true) {
+            Toast.makeText(this, "Stop the running read first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = Store.kioku(f)
+        if (names.isEmpty()) {
+            Toast.makeText(this, "No kioku in ${f.name}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val picked = BooleanArray(names.size)
+        AlertDialog.Builder(this)
+            .setTitle("Remove from ${f.name}")
+            .setMultiChoiceItems(names.toTypedArray(), picked) { _, i, on -> picked[i] = on }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove") { _, _ ->
+                val gone = names.filterIndexed { i, _ -> picked[i] }
+                if (gone.isEmpty()) return@setPositiveButton
+                Store.removeKioku(f, gone)
+                // continue this file next run, so exactly the removed ones get read again
+                Store.setOutput(this, f.name)
+                Toast.makeText(
+                    this,
+                    "Removed ${gone.size}. Start a run (continuing ${f.name}) to read them again.",
+                    Toast.LENGTH_LONG,
+                ).show()
+                build()
+            }
+            .show()
     }
 
     /** Find the game among the installed launcher apps by its name. */

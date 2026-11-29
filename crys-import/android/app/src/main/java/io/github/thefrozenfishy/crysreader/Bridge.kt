@@ -100,7 +100,18 @@ class Bridge(
         return null
     }
 
+    /** Gestures pass through the overlay (it must never swallow the reader's own taps). */
     private fun gesture(path: Path, durationMs: Long): Boolean {
+        val overlay = service as? CrysService
+        overlay?.passThrough(true)
+        try {
+            return dispatch(path, durationMs)
+        } finally {
+            overlay?.passThrough(false)
+        }
+    }
+
+    private fun dispatch(path: Path, durationMs: Long): Boolean {
         val latch = CountDownLatch(1)
         val ok = AtomicBoolean(false)
         val g = GestureDescription.Builder()

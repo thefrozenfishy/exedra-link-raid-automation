@@ -1,7 +1,9 @@
 package io.github.thefrozenfishy.crysreader
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -15,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -22,25 +25,33 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
-import kotlin.math.abs
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.hypot
 
 /**
  * Takes the screenshots and performs the taps (accessibility service: no screen-recording prompt,
- * no "display over other apps" permission), and shows the control panel in the top-left corner of
- * the game, an area the reader never reads or taps.
+ * no "display over other apps" permission), and shows the controls over the game.
  *
- * The panel can be minimised (the ◀ button, or swipe it to the left) to a small tab at the left
- * edge showing a spinner and the number of kioku read; tap or swipe the tab right to open it again.
+ * Two forms:
+ * - the panel (status + Start/Pause/Stop/Share), always opened in the top-left corner, an area the
+ *   reader never reads or taps;
+ * - the bubble: a small circle with a spinner and the number of kioku read. Drag it anywhere; on
+ *   release it snaps to the nearest left/right edge (the cutout/edge strips the reader doesn't use).
+ *   Tap it to open the panel. Start minimises to the bubble.
+ *
+ * The overlay is made touch-transparent while the reader's own taps and swipes run, so it can never
+ * swallow them. Screenshots do include it, which is why it lives at the edges.
  */
 class CrysService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
     private lateinit var panel: LinearLayout
-    private lateinit var pill: LinearLayout
+    private lateinit var bubble: FrameLayout
     private lateinit var status: TextView
     private lateinit var count: TextView
-    private lateinit var pillCount: TextView
-    private lateinit var pillIcon: TextView
+    private lateinit var bubbleCount: TextView
+    private lateinit var bubbleIcon: TextView
     private lateinit var spinner: ProgressBar
     private lateinit var primary: Button
     private lateinit var stop: Button
@@ -57,6 +68,9 @@ class CrysService : AccessibilityService() {
 
     private var state = State.IDLE
 
+    /** True while a run is going (MainActivity won't edit the output file then). */
+    val running: Boolean get() = worker != null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -70,11 +84,13 @@ class CrysService : AccessibilityService() {
 
     override fun onDestroy() {
         if (worker != null) Native.stop()
-        root?.let { getSystemService(WindowManager::class.java)?.removeView(it) }
+        root?.let { wm()?.removeView(it) }
         root = null
         instance = null
         super.onDestroy()
     }
+
+    private fun wm() = getSystemService(WindowManager::class.java)
 
     /** Uncaught Kotlin/Java exceptions go into the run log before the app dies. */
     private fun installCrashLog() {
@@ -91,26 +107,52 @@ class CrysService : AccessibilityService() {
         }
     }
 
+    // ------------------------------------------------------------------ touch pass-through
+
+    /**
+     * Called by [Bridge] around every tap/swipe: while [through] is true the overlay ignores touches,
+     * so a gesture landing on it reaches the game. Blocks (briefly) until the window has updated.
+     */
+    fun passThrough(through: Boolean) {
+        val done = CountDownLatch(1)
+        main.post {
+            val r = root
+            if (r != null) {
+                lp.flags = if (through) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                wm()?.updateViewLayout(r, lp)
+            }
+            done.countDown()
+        }
+        done.await(500, TimeUnit.MILLISECONDS)
+    }
+
+    // ------------------------------------------------------------------ views
+
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private val bg = Color.argb(215, 22, 22, 32)
 
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setTextColor(Color.WHITE)
         minHeight = 0
         minimumHeight = 0
         minWidth = 0
         minimumWidth = 0
-        setPadding(dp(10), dp(4), dp(10), dp(4))
+        setPadding(dp(14), dp(6), dp(14), dp(6))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(Color.argb(255, 70, 70, 96))
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginEnd = dp(6) }
         setOnClickListener { onClick() }
-    }
-
-    private fun panelBg(left: Boolean) = GradientDrawable().apply {
-        val r = dp(10).toFloat()
-        // the minimised tab sits flush against the left edge: round only its right corners
-        cornerRadii = if (left) floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) else floatArrayOf(r, r, r, r, r, r, r, r)
-        setColor(Color.argb(200, 20, 20, 28))
     }
 
     private fun white(size: Float) = TextView(this).apply {
@@ -118,47 +160,85 @@ class CrysService : AccessibilityService() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
     }
 
-    /** Horizontal swipe on [v]: left calls [onLeft], right calls [onRight]; a tap calls [onTap]. */
+    private fun prefs() = getSharedPreferences("overlay", Context.MODE_PRIVATE)
+
+    private fun screenW() = wm()?.currentWindowMetrics?.bounds?.width() ?: resources.displayMetrics.widthPixels
+    private fun screenH() = wm()?.currentWindowMetrics?.bounds?.height() ?: resources.displayMetrics.heightPixels
+
+    private val bubbleSize get() = dp(50)
+
+    /** Bubble position: left or right edge, and y. */
+    private fun bubbleX() = if (prefs().getBoolean("right", false)) screenW() - bubbleSize else 0
+    private fun bubbleY() = prefs().getInt("y", dp(64)).coerceIn(0, maxOf(0, screenH() - bubbleSize))
+
+    /** Drag the window by [v]; a touch that doesn't move is a tap. On release the bubble snaps to an edge. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun swipeable(v: View, onLeft: () -> Unit, onRight: () -> Unit, onTap: (() -> Unit)?) {
-        var x0 = 0f
-        var y0 = 0f
+    private fun draggable(v: View, onTap: () -> Unit) {
+        var rx = 0f
+        var ry = 0f
+        var x0 = 0
+        var y0 = 0
+        var dragging = false
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    x0 = e.rawX
-                    y0 = e.rawY
-                    true
+                    rx = e.rawX
+                    ry = e.rawY
+                    x0 = lp.x
+                    y0 = lp.y
+                    dragging = false
                 }
-                MotionEvent.ACTION_UP -> {
-                    val dx = e.rawX - x0
-                    val dy = e.rawY - y0
-                    when {
-                        dx < -dp(30) && abs(dx) > abs(dy) -> onLeft()
-                        dx > dp(30) && abs(dx) > abs(dy) -> onRight()
-                        abs(dx) < dp(10) && abs(dy) < dp(10) -> onTap?.invoke()
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - rx
+                    val dy = e.rawY - ry
+                    if (!dragging && hypot(dx, dy) > dp(8)) dragging = true
+                    if (dragging) {
+                        lp.x = (x0 + dx).toInt().coerceIn(0, maxOf(0, screenW() - v.width))
+                        lp.y = (y0 + dy).toInt().coerceIn(0, maxOf(0, screenH() - v.height))
+                        root?.let { wm()?.updateViewLayout(it, lp) }
                     }
-                    true
                 }
-                else -> true
+                MotionEvent.ACTION_UP -> if (dragging) snap(v) else onTap()
+                MotionEvent.ACTION_CANCEL -> if (dragging) snap(v)
             }
+            true
+        }
+    }
+
+    private fun snap(v: View) {
+        val right = lp.x + v.width / 2 > screenW() / 2
+        prefs().edit().putBoolean("right", right).putInt("y", lp.y).apply()
+        val target = if (right) screenW() - v.width else 0
+        ValueAnimator.ofInt(lp.x, target).apply {
+            duration = 180
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                lp.x = it.animatedValue as Int
+                root?.let { r -> wm()?.updateViewLayout(r, lp) }
+            }
+            start()
         }
     }
 
     private fun showOverlay() {
         if (root != null) return
-        status = white(12f).apply {
-            maxWidth = dp(220)
+
+        // ---- panel
+        status = white(13f).apply {
+            maxWidth = dp(240)
             maxLines = 3
         }
-        count = white(11f).apply { alpha = 0.8f }
-        val minimise = button("◀") { setMinimised(true) }
+        count = white(11f).apply {
+            alpha = 0.75f
+            setPadding(0, dp(2), 0, dp(6))
+        }
         primary = button("Start") { onPrimary() }
         stop = button("Stop") {
             Native.stop()
             status.text = "Stopping after this step..."
         }
         share = button("Share") { lastFile?.let { Store.share(this, it) } }
+        val minimise = button("—") { setMinimised(true) }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(primary)
@@ -168,51 +248,65 @@ class CrysService : AccessibilityService() {
         }
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            background = panelBg(false)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(bg)
+            }
+            elevation = dp(6).toFloat()
             addView(status)
             addView(count)
             addView(row)
         }
-        swipeable(panel, onLeft = { setMinimised(true) }, onRight = {}, onTap = null)
 
+        // ---- bubble
         spinner = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { gravity = Gravity.CENTER_VERTICAL }
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
-        pillIcon = white(13f).apply { gravity = Gravity.CENTER_VERTICAL }
-        pillCount = white(13f).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), 0, 0, 0)
-        }
-        pill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(8), dp(6), dp(10), dp(6))
-            background = panelBg(true)
+        bubbleIcon = white(14f).apply { gravity = Gravity.CENTER }
+        bubbleCount = white(10f).apply { gravity = Gravity.CENTER }
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             addView(spinner)
-            addView(pillIcon)
-            addView(pillCount)
+            addView(bubbleIcon)
+            addView(bubbleCount)
+        }
+        bubble = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(bg)
+                setStroke(dp(2), Color.argb(160, 255, 255, 255))
+            }
+            elevation = dp(6).toFloat()
+            addView(inner, FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.CENTER))
+            layoutParams = FrameLayout.LayoutParams(bubbleSize, bubbleSize)
             visibility = View.GONE
         }
-        swipeable(pill, onLeft = {}, onRight = { setMinimised(false) }, onTap = { setMinimised(false) })
+        draggable(bubble) { setMinimised(false) }
 
         val frame = FrameLayout(this).apply {
+            // room for the shadows
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            clipToPadding = false
             addView(panel)
-            addView(pill)
+            addView(bubble)
         }
         lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dp(4)
             y = dp(4)
         }
-        getSystemService(WindowManager::class.java)?.addView(frame, lp)
+        wm()?.addView(frame, lp)
         root = frame
         setState(State.IDLE)
     }
@@ -220,25 +314,32 @@ class CrysService : AccessibilityService() {
     private fun setMinimised(m: Boolean) {
         minimised = m
         panel.visibility = if (m) View.GONE else View.VISIBLE
-        pill.visibility = if (m) View.VISIBLE else View.GONE
-        lp.x = if (m) 0 else dp(4)
-        lp.y = if (m) dp(48) else dp(4)
-        root?.let { getSystemService(WindowManager::class.java)?.updateViewLayout(it, lp) }
+        bubble.visibility = if (m) View.VISIBLE else View.GONE
+        root?.setPadding(if (m) 0 else dp(4), if (m) 0 else dp(4), if (m) 0 else dp(4), if (m) 0 else dp(4))
+        if (m) {
+            lp.x = bubbleX()
+            lp.y = bubbleY()
+        } else {
+            lp.x = dp(4)
+            lp.y = dp(4)
+        }
+        root?.let { wm()?.updateViewLayout(it, lp) }
         refreshCount()
     }
 
     private fun refreshCount() {
-        count.text = if (state == State.IDLE) "" else "$kioku kioku read"
+        count.text = "$kioku kioku read"
         count.visibility = if (state == State.IDLE) View.GONE else View.VISIBLE
-        pillCount.text = if (state == State.IDLE) "Crys" else "$kioku"
         val running = state == State.RUNNING && !paused
         spinner.visibility = if (running) View.VISIBLE else View.GONE
-        pillIcon.visibility = if (running) View.GONE else View.VISIBLE
-        pillIcon.text = when {
-            state == State.RUNNING -> "⏸"
-            state == State.DONE -> "✓"
-            else -> "▶"
+        bubbleIcon.visibility = if (running) View.GONE else View.VISIBLE
+        bubbleIcon.text = when (state) {
+            State.RUNNING -> "⏸"
+            State.DONE -> "✓"
+            State.IDLE -> "▶"
         }
+        bubbleCount.text = if (state == State.IDLE) "" else "$kioku"
+        bubbleCount.visibility = if (state == State.IDLE) View.GONE else View.VISIBLE
     }
 
     private fun setState(s: State, text: String? = null) {
@@ -306,6 +407,7 @@ class CrysService : AccessibilityService() {
         // continue this file next time too, so a stopped run can be resumed
         Store.setOutput(this, file.name)
         setState(State.RUNNING, "Reading into ${file.name}...")
+        setMinimised(true)
         val bridge = Bridge(
             this,
             file,
