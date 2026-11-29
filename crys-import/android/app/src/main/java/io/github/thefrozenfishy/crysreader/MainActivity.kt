@@ -173,9 +173,9 @@ class MainActivity : Activity() {
         heading("Logs")
         val log = RunLog.latest(this)
         if (log == null) {
-            para("Every run writes a log (the last 5 are kept). If something goes wrong, share the latest one with the developer.")
+            para("Every run writes a log (the last 5 are kept). If something goes wrong, share the latest one with TFF.")
         } else {
-            para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with the developer.")
+            para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with TFF.")
             action("Share latest log") { Store.share(this, log, "text/plain") }
         }
     }
