@@ -40,6 +40,24 @@ pub fn crop_v1(frame: &Frame, layout: &Layout, rect: PxRect) -> RgbImage {
     image::imageops::resize(&crop, w, h, if k < 1.0 { FilterType::Triangle } else { FilterType::CatmullRom })
 }
 
+/// The crop for OCR: the same size as [`crop_v1`] times `zoom` (v1's 576p scale), but resized in
+/// one step from the screen's own pixels. Going through `crop_v1` first shrinks a 1080p phone crop
+/// to about half and then enlarges it again, which blurred small text enough for Windows OCR to read
+/// "y" as "v" ("Partv", "Plavable"). On PC (already 576p) this is exactly `crop_v1` then `zoom`x.
+pub fn crop_for_ocr(frame: &Frame, layout: &Layout, rect: PxRect, zoom: u32) -> RgbImage {
+    let crop = frame_to_rgb(&frame.crop(rect));
+    let k = (V1_HEIGHT / 1080.0) / layout.scale();
+    if crop.width() == 0 || crop.height() == 0 {
+        return crop;
+    }
+    let (w, h) = if (k - 1.0).abs() < 0.03 {
+        (crop.width(), crop.height())
+    } else {
+        (((crop.width() as f32) * k).round().max(1.0) as u32, ((crop.height() as f32) * k).round().max(1.0) as u32)
+    };
+    image::imageops::resize(&crop, w * zoom, h * zoom, FilterType::Triangle)
+}
+
 /// cv2.COLOR_RGB2GRAY weights.
 pub fn to_gray(img: &RgbImage) -> GrayImage {
     let mut g = GrayImage::new(img.width(), img.height());
@@ -159,5 +177,22 @@ pub fn components(mask: &GrayImage) -> Vec<Component> {
             out.push(Component { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1, area });
         }
     }
+    out
+}
+
+/// `g` with an `m` px margin all round, in its border colour (median of the top and bottom rows),
+/// so text that runs close to the crop's edges gets some room.
+pub fn pad_gray(g: &GrayImage, m: u32) -> GrayImage {
+    let mut edge: Vec<u8> = vec![];
+    for x in 0..g.width() {
+        edge.push(g.get_pixel(x, 0).0[0]);
+        if g.height() > 1 {
+            edge.push(g.get_pixel(x, g.height() - 1).0[0]);
+        }
+    }
+    edge.sort_unstable();
+    let bg = edge.get(edge.len() / 2).copied().unwrap_or(0);
+    let mut out = GrayImage::from_pixel(g.width() + 2 * m, g.height() + 2 * m, image::Luma([bg]));
+    image::imageops::replace(&mut out, g, m as i64, m as i64);
     out
 }

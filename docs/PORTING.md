@@ -1,5 +1,8 @@
 # v1 (link_raid_automation.py) to Rust
 
+The Python version was removed once the Rust one worked on PC (it is in the git history, last
+released as version-<N> before the switch). This map is kept for tracing where its logic went.
+
 Every v1 function and where it went. "Same" means the same checks, order, clicks and waits.
 
 | v1 | Rust | notes |
@@ -42,6 +45,18 @@ while going through the screens by hand, or `overlay --phone` on each screen and
 sit on the text. A screen recording of one full cycle at a couple of aspect ratios (e.g. 20:9 and
 16:9 via `adb shell wm size`) covers the same ground.
 
+Easiest comparison: turn on debug mode and do a run on PC and one on the phone. Both save one
+screenshot per screen and resolution, `debug/steps/<w>x<h>/<STATE>.png` (phone:
+Pictures/LinkRaid/debug/steps), the first time a run sees that screen, replacing the last run's;
+`NO_ACTION.png` is the latest screen it got stuck on (3 unrecognised ticks in a row). Put the PC and phone resolution folders side by side.
+
+Without a phone at hand: `link_raid_automation state --phone --image shot.png --debug` runs the
+screen check on a saved screenshot (from `link_raid_automation screenshot --phone`) with Windows OCR
+and prints every read. On Linux, where there is no Windows OCR,
+`cargo run -p lra-kernel --example state_image -- shot.png --phone` does the same with Tesseract
+standing in (a dev helper only; the apps don't use Tesseract). `--example rect -- 2340 1080 0
+<region>...` prints where regions land.
+
 Screens to check (state, the regions it reads or clicks):
 
 - Home: `HOME_SCREEN_CAN_HOST` / `CANNOT_HOST` / `WAITING...`: can_host_box, ongoing_hosts_box, in_progress_box, battles_ended/joined, host_screen_button, join_screen_button
@@ -50,11 +65,18 @@ Screens to check (state, the regions it reads or clicks):
 - Joined list: join_button ("end"), scroll to bottom
 - Team select (party): party_box, skip_box, skip_box2, team_name, next_team, play_button, host_battle_button, current_difficulty (boss offset)
 - Battle: upper_current_play_mode, current_play_mode
-- Results / continue / daily bonus: result_box, next_box, join_back_box, tap_to_continue, reward_orb_box, daily_bonus_box, daily_reward_pic_box
+- Results / continue / daily bonus: crys_result_box2 (fixed: the whole "Result" title, right-anchored; read the same on PC and phone instead of PC's Next key hint), crys_retry_box (fixed: right-anchored, mobile_dy 29), result_box, next_box, join_back_box, tap_to_continue, reward_orb_box, daily_bonus_box, daily_reward_pic_box
 - Popups: battle_already_ended (+ ok), no_join_available, follow_box, retreat_box, party_suggest_box
 - Refills: daily_bonus_box, lp/qp_refills_remaining, host_back_box
-- Crys farming: crys_quest_team_select, crys_diff, crys_kioku_tab, crys_*_button, crys_team_name, crys_next_team, crys_result_box(2), crys_retry_box, crys_obtain_box rows, crys_ex_continue_box, crys_multi_ticket_confirm
+- Crys farming: crys_quest_team_select, crys_diff, crys_crystalis_title + crys_kioku_tab (Upgrade Quests; mobile_dy 24, "Kioku" alone was sometimes read as "Koku"), crys_*_button, crys_team_name, crys_next_team, crys_result_box(2), crys_retry_box, crys_obtain_box rows, crys_ex_continue_box, crys_multi_ticket_confirm
 - Menu path: menu_button, quests_button, raid_button, upgrade_button
 
 Phone-only unknown: the swipe length per wheel notch on the join list (`--notch-px`, default 60
 ref px, `layout::list_swipes`).
+
+## Rule: one way of reading per screen
+
+PC and phone read every screen the same way (same regions, same text). Keyboard hints like
+"Next" / "Skip" / "Close" in the bottom-right corner (`next_box`) only exist on PC; a screen that
+can only be told apart by them needs a cue both have (a title, "Tap to continue", ...), used on
+both, rather than a phone-only check.

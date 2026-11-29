@@ -53,5 +53,8 @@ Tesseract; crops are made grayscale and twice the size first, and v1's whitelist
 One capture per screen check instead of one per region. Positions come from `regions.toml` (safe-area
 anchors), so the same code fits phones.
 
-Next: run it on PC next to v1 and compare logs screen by screen; the phone screens in
-`docs/PORTING.md`; then the overlay (as in the crys reader) and the Android app.
+`shells/android`: the Android app (settings from the same form, the bot via JNI, a bubble over
+the game). See `docs/ANDROID.md`.
+
+Status: the Rust version replaced the Python one (v1, removed; see `docs/PORTING.md`) after
+working on PC. Next: the phone screens in `docs/PORTING.md`, checked with the Android app.

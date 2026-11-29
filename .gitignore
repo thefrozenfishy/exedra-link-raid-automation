@@ -18,3 +18,10 @@ crisis_stats/
 
 /target/
 link_raid_app.json
+
+# Android build output
+shells/android/.gradle/
+shells/android/build/
+shells/android/app/build/
+shells/android/app/src/main/jniLibs/
+shells/android/local.properties

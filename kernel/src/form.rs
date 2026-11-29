@@ -117,7 +117,7 @@ pub const FIELDS: &[Field] = &[
     f(Page::Other, "general", "sleep_multiplier", "Speed", "Raise it if your PC or phone is slow and loading screens take longer than the tool waits.", Kind::Speed),
     f(Page::Other, "general", "continue_past_new_day", "Continue past the daily reset", "Clicks through the reset and login rewards and goes back to farming.", Kind::Bool),
     f(Page::Other, "general", "document_daily_reward", "Screenshot the daily reward", "", Kind::Bool),
-    f(Page::Other, "general", "debug_mode", "Debug mode", "Saves screenshots and a detailed log in the debug folder.", Kind::Bool),
+    f(Page::Other, "general", "debug_mode", "Debug mode", "A detailed log, and one screenshot of each screen it recognises: debug/steps/<resolution>/<screen>.png (on a phone: Pictures/LinkRaid/debug/steps), replaced every run. Compare a PC run with a phone run there.", Kind::Bool),
     f(Page::Other, "general", "exe_name", "Game window name (PC)", "Change if you renamed the game or use an emulator.", Kind::Text),
 ];
 
@@ -215,4 +215,10 @@ pub fn ini_set(src: &str, section: &str, key: &str, value: &str) -> String {
         text += &format!("[{section}]\n{key} = {}\n", value.trim());
     }
     complete_legacy_ini(&text)
+}
+
+/// Settings that only mean something on PC (the game window, the crys reader exe); the Android
+/// app hides them. On a phone, read crys with the crys reader app instead.
+pub fn pc_only(f: &Field) -> bool {
+    matches!(f.key, "exe_name" | "crys_reader_exe_name" | "document_crys_when_out_of_qp")
 }

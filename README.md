@@ -1,89 +1,100 @@
 # Link raid automation tool for Exedra
 
-## Requires
+Plays link raid for you: hosts whenever it can, otherwise joins the first battle in your range.
+It can also swap to crys farming when LP runs out (and back when QP runs out), play the next
+Tower floor and retry Score Attack stages. Works on Windows and on Android phones.
 
-* [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) installed and [added to PATH](https://gist.github.com/ScribbleGhost/752ec213b57eef5f232053e04f9d0d54). Then restart your computer![var example](path_var_example.png)![path example](path_example.png)
-* Download the exe file of this tool from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases)
+Download from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases):
+`link_raid_automation-v<N>.exe` for Windows, `link_raid_automation-v<N>.apk` for Android.
+Nothing else needs to be installed (no Tesseract any more).
 
-## Usage
+## Windows
 
-* Can be used to autoplay next floor in Tower and retry stages in Score Attack as well.
-* This assumes your game runs in 16:9 aspect ratio. I have not tested on emulator myself so do tell if it doesn't work
-* Download exe from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases) and run. Keep in mind the window needs to be visible on the screen for the OCR to function properly.
-* At any point, press ``ctrl+shift+q`` to exit the program
-* At any point, press ``ctrl+shift+e`` to pause the program, press it again to resume
-* The file will run infinitely, hosting whenever able, otherwise joining the first battle it finds in your desired range.
-* Configure settings in `link-raid-automation-settings.ini`. This file is created automatically on first run with default settings.
-  * ``default_team`` Team name to use when doing Link Raid.
-    * Note: this _must_ match a team name you have. Do note that numbers and only small letters are more likely to be read wrong, prefer using capitalized words without numbers for the best experience.
-  * ``join_diff`` for multiple difficulties to be chosen by writing e.g. "4,8-12" meaning 4 and 8 to 12 inclusive. Use ``ex`` for the EX level, e.g. "4,ex" or "18-ex".  
-  * ``auto_host`` Set this to true if you wish the game to automatically host games, false for the application to only join games.
-  * ``host_diff`` Which difficulty you wish the game to host battles in (1-20, or ``ex`` for the EX level).
-  * ``first_host_of_the_day_diff`` If set the first host battle of the day will use this difficulty instead of ``host_diff``.
-  * ``debug_mode`` Enable to save OCR screen grabs to a debug folder and log detailed.
-  * ``refill_lp`` Use 3 rings to refill LP daily.
-  * ``document_daily_reward`` Take screenshot of the daily reward.
-  * ``exe_name`` is the name of the exe as shown in task manager. Change if you renamed the exe or are using an emulator.
-  * ``join_friends`` Enable this to always join games where any of the top 3 players in a raid are in your local ``friends.txt`` file or your union, given that the difficulty is below.
-    * Top 3 players shows are sorted alphabetically
-  * ``join_community`` Enable this to always join games where any of the top 3 players in a raid are in the [community file](https://github.com/thefrozenfishy/exedra-link-raid-automation/blob/main/community.txt), given that the difficulty is below ``join_friends_and_community_max_difficulty``.
-    * Add yourself to the [community list](https://thefrozenfishy.github.io/exedra-dmg-calc/#/link-raid) using this form.
-  * ``only_join_friends_and_community`` Ignore all games that are not friends or community.
-  * ``join_friends_and_community_max_difficulty`` The max difficulty to join friends and community stages in. Defaults to the highest difficulty given in ``join_diff``.
-  * ``ignore_hates`` Enable this to ignore games where any of the top 3 players in a raid are in your local ``hates.txt`` file as long as a friend or community member isn't in the game.
-  * ``team_overrides`` If you for some difficulties wish to run other teams than ``default_team`` you can override it here. Use the ``ex`` key for the EX level.
-  * ``automatically_turn_on_auto`` Turns on full auto if it detects the game is in manual, useful if you have a tendency to leave the script without checking if the game is actually doing anything.
-  * ``sleep_multiplier`` how fast/slow the tool should work. 1 for default, increase to higher numbers if your pc is slow and loading screens etc is taking longer than expected
-  * ``continue_past_new_day`` Allow the program skip through reset issues and login rewards and go back to farming
+1. Put the exe in a folder of its own and start the game (windowed 16:9 works best; 1024x576 is
+   the best tested size). The game window must be visible on screen.
+2. Start the exe. The app shows every setting on a few pages (see [Settings](#settings)); they
+   are saved as you change them, in `link-raid-automation-settings.ini` next to the exe (the same
+   file as the old version, so your settings carry over).
+3. Press **Start**. The app shrinks to a small round bubble on top of the game: a spinner while
+   it runs, pause bars when paused. Click the bubble to see the current screen and the log, and to
+   pause or stop. Drag the app or the bubble anywhere; both remember where you put them.
+4. Hotkeys, at any time: `Ctrl+Shift+Q` stop, `Ctrl+Shift+E` pause / resume,
+   `Ctrl+Shift+P` save a debug screenshot.
 
-### Crystalis farming
+Keep the mouse off the game while it runs (it moves the mouse away itself after clicking).
 
-The tool is able to swap between crys farming and link raids once running out of QP or LP, allowing for the tool to completely farm both modes to depletion.
+## Android
 
-* ``swap_to_crys_farm_after_link_raid`` If you want the tool to swap to link raid once crys farming is done.
-* ``swap_to_link_raid_after_crys_farm`` If you want the tool to swap to crys farming once link raid is done.
-* ``team`` What team should be used in crys farm.
-  * Note: this _must_ match a team name you have. Do note that numbers and only small letters are more likely to be read wrong, prefer using capitalized words without numbers for the best experience.
-* ``element`` What element stage should be run in crys farm.
-  * The valid elements are: ``flame``, ``aqua``, ``forest``, ``light``, ``dark`` and ``void``.
-* ``refill_qp`` Use 8 cubes to refill QP daily.
-* ``document_ex_drops`` Take screenshot of all dropped ex Crystalises.
-* ``document_gold_drops`` Take screenshot of all dropped gold Crystalises.
-* ``document_crys_when_out_of_qp`` Document the crys once QP is depleted. 
-  * **NB:** Make sure [exedra-crys-reader.exe](https://github.com/thefrozenfishy/exedra-crys-reader) is in the same folder as link-raid-automation.exe! 
-  * Upload the results to the [Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys) to visualize the results.
-* ``crys_reader_exe_name`` Name of the crys reader exe. Defaults to ``crys_reader.exe``
-* ``use_online_boss`` true to make the program automatically fetch the LR schedule.
-* ``boss`` Which boss is currently being fought, is used for the tool to know what difficulty you are currently fighting. Options: ``Sandbox``, ``Wheel``, ``Spindle``, ``Horse``, ``AI``, ``Kumo``, ``Walpy``, ``Yagi``, ``Darkness`` and ``Dessert``.
-  * Only has effect if ``use_online_boss`` is ``false`` or schedule can not be fetched.
+Android 11 or newer.
 
-### Crisis
+1. Download the APK on the phone and open it (allow the browser to install apps when asked).
+2. Open **Link Raid Automation** and follow "1. Setup": turn on its accessibility service (it
+   takes the screenshots and does the taps). If the switch is greyed out ("Restricted setting"):
+   App info → ⋮ → **Allow restricted settings**, then turn it on.
+3. Set it up under "2. Settings" (the same settings as on Windows).
+4. **Start** opens the game and starts playing. A small bubble at the edge shows it is running;
+   tap it to pause, stop or get back to the app. Drag it onto the **✕** at the bottom to stop.
+5. Screenshots of gold drops, EX drops and daily rewards (when turned on) are saved in
+   Pictures/LinkRaid.
 
-Since November 2026 there are infinite plays for Crisis, and silver tokens can be converted to AQ chips. The Crisis skip is completely self contained, playing the chosen difficulty on repeat forever.
+If something goes wrong, the app can share the latest log: send it to TFF.
 
-* ``team`` What team should be used in crisis farm.
-  * Note: this _must_ match a team name you have. Do note that numbers and only small letters are more likely to be read wrong, prefer using capitalized words without numbers for the best experience.
-* ``spam_click_in_crisis_mode`` Enable this to have the tool spam click on the screen, skipping various animations. 
-  * Note: This sets the tool to crisis mode, where it will continue spamming until you exit the program.
-* ``diff`` Which crisis difficulty to farm. Options: ``Easy``, ``Normal``, ``Hard``, ``Very Hard``, ``Extra`` and ``Crisis``. Defaults to ``Easy``.
+## Settings
 
-#### Crisis cycle stats
+The apps show a short help text under every setting. In short:
 
-Every time the tool presses start in crisis it times the cycle since the previous start, so different teams/setups can be compared in a standardized way. Pausing (Ctrl+Shift+E) resets the timer so paused time is not counted.
+### Link raid
 
-Stats are saved in a ``crisis_stats`` folder next to the exe, one set of files per run, updated after every cycle (so they are kept no matter how the program is closed):
+* **Team**: the team to use. It _must_ match a team name you have; capitalised words without
+  numbers are read best.
+* **Levels to join**: e.g. `4,8-12` = 4 and 8 to 12. Use `ex` for the EX level: `4,ex` or `18-ex`.
+* **Host battles**: host whenever possible (off = only join), at **Host level** (1-20 or `ex`).
+  **First host of the day** uses its own level.
+* **Refill LP**: use 3 rings to refill LP once a day.
+* **Turn on full auto**: switches a battle to full auto if it is on manual or semi-auto.
+* **Get the boss from the schedule**: looks up the current boss online. Otherwise (or if the
+  schedule can't be fetched) **Boss** tells the tool where the level is shown.
 
-* ``<start time>_summary.txt`` running stats: n, avg, stdev, min, max, median and runs per hour, plus the difficulty/team/settings used.
-  * Also shows silver/gold medals generated in total and per hour/day/week (projected from the average cycle, running nonstop), and what that trades into (50 silver = 100 AQ chips or 1000 kioku exp, 50 gold = 1000 kioku exp).
-  * Medals per run: Easy 800 silver, Normal 1000 silver, Hard 1200 silver + 600 gold, Very Hard 1400 + 700, Extra 1600 + 800, Crisis 2000 + 1000.
-* ``<start time>.csv`` every single cycle time, for your own analysis.
+### Who to join
 
-The running stats are also printed in the console after every cycle.
+* **Join friends**: always join when one of the top 3 players is in your friends list (the
+  apps' list, `friends.txt` next to the exe on Windows) or your union.
+* **Join the community**: always join when one of the top 3 players is on the
+  [community list](https://github.com/thefrozenfishy/exedra-link-raid-automation/blob/main/community.txt).
+  [Add yourself here](https://thefrozenfishy.github.io/exedra-dmg-calc/#/link-raid).
+* **Max level for friends and community**: defaults to the highest level in "Levels to join".
+* **Only join friends and community**: skip every other battle.
+* **Skip players in hates.txt**: unless a friend or community member is in the same battle.
+
+### Teams per level
+
+Use another team than the default for some levels (and `EX`).
+
+### Crys farming
+
+Swaps between crys farming and link raid when QP or LP runs out, so both are farmed to the end.
+
+* **Crys farm when out of LP** / **Link raid when out of QP**.
+* **Team** and **Element** (`flame`, `aqua`, `forest`, `light`, `dark` or `void`) for crys farming.
+* **Refill QP**: use 8 cubes to refill QP once a day.
+* **Screenshot EX drops / gold drops**.
+* **Read all crys when out of QP** (Windows): runs the
+  [crys reader](https://github.com/thefrozenfishy/exedra-crys-reader) before swapping. Put
+  `crys_reader.exe` in the same folder. Send the result to the
+  [Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys) from the
+  crys reader. On a phone, use the crys reader app.
+
+### Other
+
+* **Speed**: raise it if your PC or phone is slow and loading screens take longer than the tool waits.
+* **Continue past the daily reset**: clicks through the reset and login rewards and goes back to farming.
+* **Screenshot the daily reward**.
+* **Debug mode**: saves a detailed log, and one screenshot of each screen it recognises in
+  `debug/steps/<resolution>/<screen name>.png` (on a phone: Pictures/LinkRaid/debug/steps),
+  replaced every run, so it stays small. `NO_ACTION.png` is the last screen it got stuck on.
+* **Game window name** (Windows): change it if you renamed the game or use an emulator.
 
 ## Bug notes
 
-* The OCR is a bit touchy, so some actions like scrolling manually in the join list or various resolutions can mess things up. just changing screens will resolve any issue. I run Windowed 1024x576, so that's the best tested resolution.
-
-## TODOs
-
-* Make the tool report daily reward for reward probability calculations
+* Scrolling the join list by hand while it runs, or an unusual window size, can confuse it;
+  changing screens fixes it.

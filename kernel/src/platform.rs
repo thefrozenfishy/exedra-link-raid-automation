@@ -104,7 +104,9 @@ pub trait Platform {
 
     fn log(&mut self, level: LogLevel, msg: &str);
 
-    /// Save a screenshot for the user (daily reward, gold drops, ...). `tag` is a folder name.
+    /// Save a screenshot for the user (daily reward, gold drops, ...). `tag` is a folder name: the
+    /// file is `<tag>/<time>.png`. A `tag` ending in `.png` is the file itself (folders included),
+    /// replaced if it exists (debug step screenshots).
     fn save_screenshot(&mut self, frame: &Frame, tag: &str) -> PResult<()>;
 
     /// Screen geometry (size, safe area, platform). Re-queried after rotations / window resizes.

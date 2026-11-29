@@ -16,6 +16,7 @@
 //!   link_raid_automation screenshot [--phone] [out.png]         save what the bot sees
 //!   link_raid_automation overlay [--phone] [--image f] [out.png]   draw every region it reads
 //!   link_raid_automation check-phone                            phone connection, capture, safe area
+//!   link_raid_automation ocr <region> --image f [--phone --safe N]   how OCR reads one region, in a few variants
 //!   --regions <override.toml>   move regions without rebuilding
 
 mod adb;
@@ -64,7 +65,7 @@ pub struct Args {
     console: bool,
 }
 
-const COMMANDS: [&str; 4] = ["state", "screenshot", "overlay", "check-phone"];
+const COMMANDS: [&str; 5] = ["state", "screenshot", "overlay", "check-phone", "ocr"];
 
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
@@ -298,6 +299,13 @@ impl Platform for Shell {
 
     /// v1 saved into `<tag>/<time>.png` (gold_drops, ex_drops, daily_reward, continue, ...).
     fn save_screenshot(&mut self, frame: &Frame, tag: &str) -> PResult<()> {
+        if tag.ends_with(".png") {
+            // a fixed file (debug step screenshots): replaced each time
+            if let Some(dir) = Path::new(tag).parent() {
+                std::fs::create_dir_all(dir).ok();
+            }
+            return save_frame(frame, Path::new(tag)).map_err(perr);
+        }
         std::fs::create_dir_all(tag).ok();
         save_frame(frame, &PathBuf::from(format!("{tag}/{}.png", raid::stamp(now_ms())))).map_err(perr)
     }
@@ -794,6 +802,43 @@ fn console() -> bool {
     false
 }
 
+/// Diagnose one region: Windows OCR on the bot's crop and on a few variants of it, so a read
+/// that fails on one device can be fixed for all (the variants are saved as ocr_<region>_*.png).
+fn cmd_ocr(a: &Args) -> Result<(), String> {
+    use image::imageops::FilterType;
+    use lra_kernel::imgops;
+    let name = a.pos.first().ok_or("usage: ocr <region> --image <screenshot> [--phone --safe N]")?;
+    let (b, layout) = backend(a, "MadokaExedra")?;
+    let shell = new_shell(a, b, layout, false, true)?;
+    let f = shell.grab().map_err(|e| e.to_string())?;
+    let r = regions(a)?.rect(&layout, name).map_err(|e| format!("unknown region {}", e.0))?;
+    let ocr = shell.ocr.as_ref().unwrap();
+    let pad = |g: &image::GrayImage, m: u32| imgops::pad_gray(g, m);
+    let v1 = imgops::to_gray(&imgops::crop_v1(&f, &layout, r));
+    let bot = imgops::to_gray(&imgops::crop_for_ocr(&f, &layout, r, 2));
+    let full = imgops::to_gray(&lra_kernel::imgops::frame_to_rgb(&f.crop(r)));
+    let x2 = |g: &image::GrayImage| imgops::resize_gray(g, g.width() * 2, g.height() * 2, FilterType::Triangle);
+    let x3 = |g: &image::GrayImage| imgops::resize_gray(g, g.width() * 3, g.height() * 3, FilterType::Triangle);
+    let variants: Vec<(&str, image::GrayImage)> = vec![
+        ("bot (crop_for_ocr 2x)", bot.clone()),
+        ("old: v1 scale then 2x", x2(&v1)),
+        ("bot + margin (its retry)", pad(&bot, 24)),
+        ("v1 scale, 3x", x3(&v1)),
+        ("v1 scale, 3x + margin", pad(&x3(&v1), 24)),
+        ("full resolution", full.clone()),
+        ("full resolution + margin", pad(&full, 24)),
+        ("otsu (bot, bw)", imgops::otsu(&bot)),
+    ];
+    println!("{name}: {r:?}");
+    for (i, (label, g)) in variants.iter().enumerate() {
+        let read = ocr.run(&imgops::gray_to_frame(g), &OcrRequest::block()).unwrap_or_else(|e| format!("error: {e}"));
+        let path = format!("ocr_{name}_{i}.png");
+        let _ = g.save(&path);
+        println!("  {label:<26} {:>4}x{:<4} {:?}   ({path})", g.width(), g.height(), read);
+    }
+    Ok(())
+}
+
 fn main() {
     let parsed = parse_args();
     let gui = matches!(&parsed, Ok(a) if a.cmd.is_none() && !a.console && !a.phone && a.image.is_none());
@@ -816,6 +861,7 @@ fn main() {
         Some("screenshot") => cmd_screenshot(&a),
         Some("overlay") => cmd_overlay(&a),
         Some("check-phone") => cmd_check_phone(&a),
+        Some("ocr") => cmd_ocr(&a),
         Some(c) => Err(format!("unknown command {c}")),
     });
     if let Err(e) = r {

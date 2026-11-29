@@ -8,6 +8,10 @@ rect = [0.23, 0.835, 0.275, 0.878]
 
 [crys_diff]
 rect = [0.23, 0.84, 0.285, 0.89]
+# Aqua's "Rank Extra" badge on the element select screen: on a 2340x1080 phone "Extra" is at y
+# 938-962 px, so the PC box took the bottom of "Rank" and clipped "Extra" (Windows OCR read nothing)
+verified = true
+mobile_dy = 17
 
 [scroll_bar]
 rect = [0.685, 0.9, 0.695, 0.93]
@@ -42,6 +46,10 @@ rect = [0.35, 0.35, 0.65, 0.6]
 
 [join_back_box]
 rect = [0.45, 0.86, 0.55, 0.93]
+# the bottom row of buttons sits ~29 ref px lower on a 20:9 phone (like join_button_box and
+# crys_retry_box): "Back" on the link raid WIN screen was cut in half and read as nothing
+verified = true
+mobile_dy = 29
 
 [host_back_box]
 rect = [0.55, 0.86, 0.65, 0.93]
@@ -51,16 +59,28 @@ rect = [0.56, 0.87, 0.67, 0.92]
 
 [crys_retry_box]
 rect = [0.87, 0.86, 0.94, 0.93]
+# "Retry" on the last result page (and v1's "Quests" check): right-anchored and lower on a 20:9
+# phone, like the rest of the result panel; the bot taps the box's top-left corner, which then
+# lands on the Retry button (2340x1080: button y 944-1034)
+ax = 1.0
+verified = true
+mobile_dy = 29
 
 [team_name]
 rect = [0.4, 0.44, 0.6, 0.5]
 verified = true
+# on a 2340x1080 phone the team dialog sits ~15 ref px lower: "10,627 | 4 auto" was cut at
+# the bottom and read as "07 auto"
+mobile_dy = 15
 
 [crys_team_name]
 rect = [0.46, 0.45, 0.6, 0.55]
 
 [party_box]
 rect = [0.29, 0.44, 0.35, 0.5]
+# same row as team_name: the bottom of "Party" was cut (the "y" read as "v"/"u")
+verified = true
+mobile_dy = 15
 
 [skip_box]
 rect = [0.3, 0.8, 0.4, 0.86]
@@ -114,8 +134,19 @@ point = [0.2, 0.3]
 ax = 0.0
 verified = true
 
+[crys_crystalis_title]
+rect = [0.77, 0.27, 0.88, 0.32]
+# "Crystalis" card title on the Upgrade Quests screen (same row as crys_kioku_tab): the longer word
+# survives OCR better than "Kioku", which ML Kit/Windows OCR sometimes read as "Koku"
+verified = true
+mobile_dy = 24
+
 [crys_kioku_tab]
 rect = [0.15, 0.27, 0.22, 0.32]
+# on a 2340x1080 phone the "Kioku" label sits at y 330-355 px (Upgrade Quests screen); without the
+# offset the box only got the tops of the letters
+verified = true
+mobile_dy = 24
 
 [play_button]
 point = [0.6, 0.85]
@@ -138,6 +169,10 @@ point = [0.4, 0.85]
 
 [next_team]
 point = [0.28, 0.58]
+# the arrow left of the team: on a 2340x1080 phone at y 661 px (PC 0.597); the PC point sits a
+# bit high but inside the arrow, on the phone it missed it
+verified = true
+mobile_dy = 35
 
 [crys_next_team]
 point = [0.28, 0.62]
@@ -194,12 +229,22 @@ point = [0.84, 0.19]
 
 [crys_result_box]
 rect = [0.65, 0.3, 0.85, 0.4]
+# result panel: right-anchored like crys_result_box2
+ax = 1.0
 
 [crys_result_box2]
-rect = [0.65, 0.1, 0.85, 0.2]
+# the big "Result" title of a crys farm / battle result: the whole word (v1's 0.1-0.2 only held its
+# lower half, which OCR mostly misread, so the PC fell back to the "Next" key hint, which phones
+# don't show). Right-anchored: on a 20:9 phone the result panel sits at the right edge.
+rect = [0.65, 0.05, 0.85, 0.16]
+ax = 1.0
+verified = true
 
 [crys_obtain_box_4]
 rect = [0.62, 0.215, 0.649, 0.27]
+# result panel: right-anchored like crys_result_box2 (checked on a 2340x1080 phone)
+ax = 1.0
+verified = true
 
 [party_suggest_box]
 rect = [0.02, 0.9, 0.08, 0.96]
@@ -302,6 +347,7 @@ count = 3
 rect = [0.62, 0.725, 0.649, 0.78]
 step_y = -0.125
 count = 5
+ax = 1.0
 
 [scroll_location]
 point = [0.6667, 0.75]

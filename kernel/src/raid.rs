@@ -27,7 +27,7 @@ use crate::vision::{self, Frame, Hsv, Rgb};
 use image::imageops::FilterType;
 
 /// The screens v1 tells apart (`CurrentState`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum State {
     JoinScreen,
     NoJoinsFound,
@@ -176,6 +176,9 @@ pub fn stamp(ms: i64) -> String {
 }
 
 // ------------------------------------------------------------------ the bot
+
+/// Debug mode: ticks in a row on an unrecognised screen before it is saved as `NO_ACTION.png`.
+pub const STUCK_TICKS: u32 = 3;
 
 /// v1 `FORCE_CRYS_SWAP_AFTER`: back to crys farming after this long in link raid.
 const FORCE_CRYS_SWAP_AFTER_MS: i64 = 6 * 3600 * 1000;
@@ -336,13 +339,19 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     fn text_rect(&mut self, r: PxRect, tag: &str, make_bw: bool, whitelist: Option<&str>) -> PResult<String> {
         let layout = self.layout;
-        let img = imgops::crop_v1(self.frame()?, &layout, r);
-        // small UI text at 576p: twice the size reads far better with Windows OCR / ML Kit
+        // small UI text at 576p: twice the size reads far better with Windows OCR / ML Kit; on a
+        // phone made straight from its own pixels (see imgops::crop_for_ocr)
+        let img = imgops::crop_for_ocr(self.frame()?, &layout, r, 2);
         let g = imgops::to_gray(&img);
-        let g = imgops::resize_gray(&g, g.width() * 2, g.height() * 2, FilterType::Triangle);
         let g = if make_bw { imgops::otsu(&g) } else { g };
         let req = OcrRequest { mode: OcrMode::Block, whitelist: whitelist.map(String::from) };
-        let raw = self.p.ocr(&imgops::gray_to_frame(&g), &req)?;
+        let mut raw = self.p.ocr(&imgops::gray_to_frame(&g), &req)?;
+        if raw.trim().is_empty() {
+            // Windows OCR sometimes reads nothing from a tight crop that it reads fine with some
+            // room around it ("Retry" on a 2340x1080 phone: "" as is, "Retry" with a margin). One
+            // retry with a margin in the crop's border colour; reads that work are unchanged.
+            raw = self.p.ocr(&imgops::gray_to_frame(&imgops::pad_gray(&g, 24)), &req)?;
+        }
         let mut t: String = raw.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
         if let Some(w) = whitelist {
             let w = w.to_lowercase();
@@ -554,7 +563,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// v1 `select_correct_team`: click "next team" until the team name shows (30 tries).
     fn select_team(&mut self, team: &str, label: &str, next: &str) -> PResult<()> {
         for _ in 0..30 {
-            if self.text(label)?.contains(&team.to_lowercase()) {
+            if has(&self.text(label)?, &team.to_lowercase()) {
                 return Ok(());
             }
             self.click_name(next)?;
@@ -791,7 +800,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if self.text01("follow_box")?.contains("f0110w") {
             return Ok(FollowScreen);
         }
-        if self.text01("party_box")?.contains("arty") {
+        if has(&self.text01("party_box")?, "arty") {
             if self.text01("skip_box")?.contains("sk1p") || self.text01("skip_box2")?.contains("sk1p") {
                 return Ok(PlayHostScreen);
             }
@@ -824,14 +833,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if err.contains("err0r") {
             return Ok(ConnectionIssue);
         }
-        if err.contains("w1thy0ur") {
+        if has(&err, "w1thy0ur") {
             return Ok(HostSkipPrompt);
         }
         let jb = self.text01("join_button_box")?;
         if jb.contains("etreat") || jb.contains("ended") {
             return Ok(JoinedBattlesScreen);
         }
-        if jb.contains("retry") {
+        if has(&jb, "retry") {
             return Ok(if self.sa_retry_count < 10 { SaRetry } else { SaExit });
         }
         if self.nrs("current_player_count")? >= 10 {
@@ -844,7 +853,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             return Ok(TowerNextScreen);
         }
         let daily = self.text01("daily_bonus_box")?;
-        if daily.contains("da11y") {
+        if has(&daily, "da11y") {
             if daily.contains("r1ng") {
                 return Ok(RefillLp);
             }
@@ -873,7 +882,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             return Ok(HomeScreenCanHost);
         }
         let hostable = self.text01("can_host_box")?;
-        if hostable.contains("p1ay") {
+        if has(&hostable, "p1ay") {
             let ongoing = self.text01("ongoing_hosts_box")?;
             if ongoing.contains("resu") {
                 return Ok(ClaimHostResults);
@@ -926,7 +935,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if nj.contains("reached") {
             return Ok(BattleAlreadyEnded);
         }
-        if nj.contains("retry") {
+        if has(&nj, "retry") {
             return Ok(NetworkError);
         }
         if nj.contains("return") {
@@ -938,10 +947,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if nj.contains("batt1es") {
             return Ok(NoMoreBattlesJoined);
         }
-        if nj.contains("tryaga1n") {
+        if has(&nj, "tryaga1n") {
             return Ok(FailedToJoin);
         }
-        if self.text("crys_quest_team_select")?.contains("rysta") {
+        if has(&self.text("crys_quest_team_select")?, "rysta") {
             return Ok(CrysTeamSelectScreen);
         }
         if self.text_bw("crys_diff")?.contains("xtra") {
@@ -950,7 +959,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if self.text("crys_diff")?.contains("xtra") {
             return Ok(CrysSelectScreen);
         }
-        if normalize_1_and_0(&self.text_bw("crys_kioku_tab")?).contains("k10ku") {
+        // Upgrade Quests: the "Crystalis" card title; "Kioku" alone was sometimes read as "Koku"
+        if has(&self.text_bw("crys_crystalis_title")?, "rysta") {
+            return Ok(CrysTopMenuScreen);
+        }
+        let kioku = normalize_1_and_0(&self.text_bw("crys_kioku_tab")?);
+        if kioku.contains("k10ku") || kioku.contains("k0ku") {
             return Ok(CrysTopMenuScreen);
         }
         if self.text01("crys_result_box")?.contains("tra1n1ng") {
@@ -1166,7 +1180,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.info("Out of QP");
         self.click_name("host_screen_button")?; // Exit the modal
         self.wait(0.5)?;
-        if self.text("crys_quest_team_select")?.contains("rysta") {
+        if has(&self.text("crys_quest_team_select")?, "rysta") {
             // Is top level
         } else {
             self.wait(0.5)?;
@@ -1210,6 +1224,24 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(())
     }
 
+    /// Debug mode: the full screenshot a screen was recognised on, one file per screen and
+    /// resolution: `debug/steps/<w>x<h>/<STATE>.png` (PC: next to the exe; Android:
+    /// Pictures/LinkRaid/debug/steps). Saved the first time a run sees the screen, replacing the
+    /// previous run's, so it never grows past one image per screen per resolution. The same names
+    /// on PC and phone, to compare them side by side. `NO_ACTION.png` is the latest screen it got
+    /// stuck on ([`STUCK_TICKS`] unrecognised ticks in a row; loading screens pass quicker).
+    fn save_step(&mut self, state: State) -> PResult<()> {
+        let tag = format!("debug/steps/{}x{}/{}.png", self.layout.width, self.layout.height, state_name(state));
+        match self.screenshot(&tag, None) {
+            Err(PlatformError::Stopped) => Err(PlatformError::Stopped),
+            Err(e) => {
+                self.log(LogLevel::Warn, format!("Could not save the step screenshot ({e})"));
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
+    }
+
     /// v1 `main()`: tick once a second, re-read the screen size every 10 ticks, act on the screen.
     /// Runs until stopped. Errors inside a tick are logged and the loop goes on (v1 `except`).
     pub fn run(&mut self) -> PResult<()> {
@@ -1226,6 +1258,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         let v = self.version.clone();
         self.debug(format!("Current version {v}, kill team {}", r.kill_team));
         let mut i: u64 = 0;
+        // debug: screens already saved this run, and how many ticks in a row nothing matched
+        // (see `save_step`)
+        let mut saved: std::collections::HashSet<State> = Default::default();
+        let mut unmatched = 0u32;
         loop {
             self.wait(1.0)?;
             if i % 10 == 0 {
@@ -1238,6 +1274,15 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PResult<()> {
                 let state = self.current_state()?;
                 self.info(format!("Current State: {}", state_name(state)));
+                unmatched = if state == State::NoAction { unmatched + 1 } else { 0 };
+                if self.s.general.debug_mode {
+                    // NO_ACTION: the screen it got stuck on (3 ticks in a row, so not a loading
+                    // screen), replaced every time it gets stuck again; others: once per run
+                    let save = if state == State::NoAction { unmatched == STUCK_TICKS } else { saved.insert(state) };
+                    if save {
+                        self.save_step(state)?;
+                    }
+                }
                 self.handle(state)
             }));
             match tick {
@@ -1256,6 +1301,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             }
         }
     }
+}
+
+/// `t.contains(word)`, also accepting a "y" in `word` read as "v" or "u": Windows OCR reads this
+/// font's small "y" that way on phones ("Partv", "partu", "Plavable"). Every check with a "y"
+/// goes through here, on PC and phone alike.
+pub fn has(t: &str, word: &str) -> bool {
+    t.contains(word) || (word.contains('y') && ["v", "u"].iter().any(|c| t.contains(&word.replace('y', c))))
 }
 
 /// v1 state names (`CurrentState.X.name`), for logs.

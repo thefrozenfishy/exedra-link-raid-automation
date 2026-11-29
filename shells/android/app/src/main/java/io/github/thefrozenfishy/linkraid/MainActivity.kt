@@ -1,0 +1,456 @@
+package io.github.thefrozenfishy.linkraid
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsetsController
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * The app: setup checklist, every setting (the same pages as the PC app, drawn from the kernel's
+ * form via [Native.form]; saved straight into the same ini file), friends / hates, Start, logs.
+ * Start runs the bot and opens the game; a bubble over the game shows it is running.
+ */
+class MainActivity : Activity() {
+    private lateinit var root: LinearLayout
+    private lateinit var p: Palette
+    private val form by lazy { JSONObject(Native.form()) }
+    private var page = 0
+
+    /** Text boxes that hold a value the bot would reject, by "section.key". */
+    private val invalid = mutableSetOf<String>()
+    private var problemView: TextView? = null
+    private var startButton: View? = null
+    private var community: Int? = null
+    private var communityView: TextView? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        actionBar?.hide() // the page has its own title
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(20), dp(16), dp(32))
+        }
+        setContentView(ScrollView(this).apply { addView(root) })
+        fetchCommunityCount()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        build()
+    }
+
+    private fun dp(v: Int) = Look.dp(this, v)
+
+    /** Colours follow the phone's dark/light setting (re-read on every resume). */
+    private fun applyColours() {
+        p = Look.palette(this)
+        window.decorView.setBackgroundColor(p.bg)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = p.bg
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = p.bg
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (p.dark) 0 else light, light)
+    }
+
+    // ------------------------------------------------------------------ building blocks
+
+    /** A rounded panel with a gold-tinted border and a small gold section title. */
+    private fun card(title: String, fill: LinearLayout.() -> Unit): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Look.rounded(this@MainActivity, p.panel, 18, p.border)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
+        }
+        if (title.isNotEmpty()) {
+            c.addView(Look.text(this, p, title.uppercase(), 12f, p.accentStrong, bold = true).apply { letterSpacing = 0.08f })
+        }
+        c.fill()
+        root.addView(c)
+        return c
+    }
+
+    private fun LinearLayout.para(t: String, color: Int = p.text, sp: Float = 14f) =
+        Look.text(this@MainActivity, p, t, sp, color).apply { setPadding(0, dp(6), 0, dp(2)) }.also { addView(it) }
+
+    private fun LinearLayout.action(label: String, accent: Boolean = false, onClick: () -> Unit) =
+        Look.button(this@MainActivity, p, label, accent, onClick = onClick).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(8) }
+        }.also { addView(it) }
+
+    private fun edit(text: String, hint: String = "", multiLine: Boolean = false) = EditText(this).apply {
+        setText(text)
+        this.hint = hint
+        setTextColor(p.text)
+        setHintTextColor(p.muted)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+        background = Look.rounded(this@MainActivity, p.buttonFill, 12, p.buttonStroke)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        if (multiLine) {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 5
+            gravity = Gravity.TOP or Gravity.START
+        } else {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine(true)
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(4) }
+    }
+
+    private fun onChange(e: EditText, f: (String) -> Unit) = e.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: Editable?) = f(s?.toString() ?: "")
+    })
+
+    private fun serviceEnabled(): Boolean {
+        val me = ComponentName(this, RaidService::class.java)
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    private fun ini() = Store.ini(this)
+
+    private fun set(section: String, key: String, value: String) {
+        val cur = ini()
+        if (Native.iniGet(cur, section, key) == value.trim()) return
+        Store.setIni(this, Native.iniSet(cur, section, key, value))
+        refreshProblems()
+    }
+
+    private fun on(v: String) = v.trim().lowercase() in setOf("1", "yes", "true", "on")
+
+    // ------------------------------------------------------------------ the page
+
+    private fun build() {
+        applyColours()
+        invalid.clear()
+        root.removeAllViews()
+        root.addView(Look.text(this, p, getString(R.string.app_name), 26f, p.accent, bold = true))
+        root.addView(Look.text(this, p, "Plays link raid and farms crys for you, like the PC version.", 14f, p.muted)
+            .apply { setPadding(0, dp(4), 0, dp(4)) })
+
+        val enabled = serviceEnabled()
+        card("1. Setup") {
+            if (enabled) {
+                para("✓ Accessibility service is on.", p.success)
+            } else {
+                para("✗ Turn on the accessibility service. It takes the screenshots and does the taps; it only acts after you press Start.", p.danger)
+                action("Open accessibility settings", accent = true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                para("Find \"Link Raid Automation\" under Installed apps / Downloaded apps and turn it on.\n\n" +
+                    "If the switch is greyed out (\"Restricted setting\"): open App info below, tap ⋮ in the top-right corner, " +
+                    "choose \"Allow restricted settings\", confirm, then come back and turn it on.", p.muted, 13f)
+                action("Open app info") {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
+        }
+
+        card("2. Settings") { settingsUi() }
+
+        card("3. Run") {
+            val running = RaidService.instance?.running == true
+            if (running) {
+                para("Running. The bubble over the game shows it; tap it to pause or stop.", p.success, 13f)
+                action("Open the game", accent = true) { openGame() }
+                action("Stop") {
+                    RaidService.instance?.stopRun()
+                    Toast.makeText(this@MainActivity, "Stopping", Toast.LENGTH_SHORT).show()
+                    root.postDelayed({ build() }, 800)
+                }
+            } else {
+                para("Start opens the game and plays from whatever screen it is on. A small bubble shows it is running: " +
+                    "tap it for the current screen, Pause / Stop and a way back here. Drag it onto ✕ at the bottom to stop.", p.muted, 13f)
+                startButton = action("Start", accent = true) { start() }
+                problemView = para("", p.danger, 13f)
+                refreshProblems()
+            }
+        }
+
+        card("Logs") {
+            val log = RunLog.latest(this@MainActivity)
+            if (log == null) {
+                para("Every run writes a log (the last 5 are kept). If something goes wrong, share the latest one with TFF.", p.muted, 13f)
+            } else {
+                para("Latest run: ${log.name} (${log.length() / 1024} KB). If something went wrong, share this with TFF.", p.muted, 13f)
+                action("Share latest log") { Store.share(this@MainActivity, log) }
+            }
+            para("Gold drops, EX drops and daily rewards (when turned on) are saved in Pictures/LinkRaid.", p.muted, 13f)
+            action("Share the settings file") { Store.share(this@MainActivity, Store.settingsFile(this@MainActivity)) }
+        }
+    }
+
+    private fun refreshProblems() {
+        val v = problemView ?: return
+        val problem = if (invalid.isNotEmpty()) "Fix the settings marked in red first." else Native.problems(ini())
+        v.text = problem
+        v.visibility = if (problem.isEmpty()) View.GONE else View.VISIBLE
+        startButton?.isEnabled = problem.isEmpty()
+        startButton?.alpha = if (problem.isEmpty()) 1f else 0.5f
+    }
+
+    private fun start() {
+        val svc = RaidService.instance
+        if (svc == null || !serviceEnabled()) {
+            Toast.makeText(this, "Turn on the accessibility service first (1. Setup)", Toast.LENGTH_LONG).show()
+            return
+        }
+        val err = svc.startRun()
+        if (err != null) {
+            Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+            return
+        }
+        openGame()
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    private fun LinearLayout.settingsUi() {
+        val pages = form.getJSONArray("pages")
+        // page tabs
+        val tabs = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        for (i in 0 until pages.length()) {
+            val title = pages.getJSONObject(i).getString("title")
+            tabs.addView(Look.button(this@MainActivity, p, title, accent = i == page, small = true) {
+                page = i
+                build()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { marginEnd = dp(6) }
+                if (i != page) setTextColor(p.muted)
+            })
+        }
+        addView(HorizontalScrollView(this@MainActivity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabs)
+        })
+        val pg = pages.getJSONObject(page)
+        if (pg.getString("intro").isNotEmpty()) para(pg.getString("intro"), p.muted, 13f)
+        val cur = ini()
+        if (pg.getBoolean("teams")) {
+            val default = Native.iniGet(cur, "general", "default_team")
+            val teams = form.getJSONArray("teams")
+            for (i in 0 until teams.length()) {
+                val t = teams.getJSONObject(i)
+                val key = t.getString("key")
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(2), 0, dp(2))
+                }
+                row.addView(Look.text(this@MainActivity, p, t.getString("label"), 14f).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+                val e = edit(Native.iniGet(cur, "team_overrides", key), default).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                onChange(e) { set("team_overrides", key, it) }
+                row.addView(e)
+                addView(row)
+            }
+            return
+        }
+        val fields = pg.getJSONArray("fields")
+        for (i in 0 until fields.length()) {
+            val f = fields.getJSONObject(i)
+            val needs = f.optString("needs", "")
+            if (needs.isNotEmpty() && needs != "null" && !on(Native.iniGet(cur, f.getString("section"), needs))) continue
+            field(f, cur)
+        }
+        if (pg.getBoolean("lists")) listsUi()
+    }
+
+    private fun LinearLayout.field(f: JSONObject, cur: String) {
+        val section = f.getString("section")
+        val key = f.getString("key")
+        val label = f.getString("label")
+        val kind = f.getJSONObject("kind")
+        val value = Native.iniGet(cur, section, key)
+        val gap = View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(1, dp(8)) }
+        addView(gap)
+        when (kind.getString("type")) {
+            "bool" -> addView(CheckBox(this@MainActivity).apply {
+                text = label
+                Look.tint(p, this)
+                isChecked = on(value)
+                setOnCheckedChangeListener { _, v ->
+                    set(section, key, if (v) "true" else "false")
+                    build() // settings that depend on this one appear / disappear
+                }
+            })
+            "choice" -> {
+                addView(Look.text(this@MainActivity, p, label, 14f))
+                val opts = kind.getJSONArray("options").let { a -> List(a.length()) { a.getString(it) } }
+                val norm = { s: String -> s.replace(" ", "").lowercase() }
+                val chosen = opts.indexOfFirst { norm(it) == norm(value) }
+                if (opts.size > 6) {
+                    val sp = Spinner(this@MainActivity)
+                    sp.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, opts)
+                    if (chosen >= 0) sp.setSelection(chosen)
+                    sp.background = Look.rounded(this@MainActivity, p.buttonFill, 12, p.buttonStroke)
+                    sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                            (v as? TextView)?.setTextColor(p.text)
+                            set(section, key, opts[pos])
+                        }
+                        override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                    }
+                    addView(sp)
+                } else {
+                    val g = RadioGroup(this@MainActivity)
+                    for ((i, o) in opts.withIndex()) {
+                        g.addView(RadioButton(this@MainActivity).apply {
+                            text = o
+                            id = View.generateViewId()
+                            Look.tint(p, this)
+                            isChecked = i == chosen
+                            setOnClickListener { set(section, key, o) }
+                        })
+                    }
+                    addView(g)
+                }
+            }
+            "speed" -> {
+                addView(Look.text(this@MainActivity, p, label, 14f))
+                val speeds = listOf("Normal" to "1", "Slow" to "1.5", "Very slow" to "2")
+                val g = RadioGroup(this@MainActivity).apply { orientation = RadioGroup.HORIZONTAL }
+                val v = value.toFloatOrNull() ?: 1f
+                for ((l, s) in speeds) {
+                    g.addView(RadioButton(this@MainActivity).apply {
+                        text = l
+                        id = View.generateViewId()
+                        Look.tint(p, this)
+                        isChecked = kotlin.math.abs(v - s.toFloat()) < 0.001f
+                        setOnClickListener { set(section, key, s) }
+                    })
+                }
+                if (speeds.none { kotlin.math.abs(v - it.second.toFloat()) < 0.001f }) {
+                    g.addView(RadioButton(this@MainActivity).apply {
+                        text = "Custom ($value)"
+                        id = View.generateViewId()
+                        Look.tint(p, this)
+                        isChecked = true
+                    })
+                }
+                addView(g)
+            }
+            else -> { // text, level, levels
+                addView(Look.text(this@MainActivity, p, label, 14f))
+                val e = edit(value)
+                val id = "$section.$key"
+                onChange(e) { t ->
+                    val err = Native.check(section, key, t)
+                    if (err.isEmpty()) {
+                        e.error = null
+                        invalid.remove(id)
+                        set(section, key, t)
+                    } else {
+                        e.error = err
+                        invalid.add(id)
+                        refreshProblems()
+                    }
+                }
+                addView(e)
+            }
+        }
+        val help = f.getString("help")
+        if (help.isNotEmpty()) addView(Look.text(this@MainActivity, p, help, 12f, p.muted))
+    }
+
+    private fun LinearLayout.listsUi() {
+        for ((title, read, write) in listOf(
+            Triple("Friends", { Store.friends(this@MainActivity) }, { t: String -> Store.setFriends(this@MainActivity, t) }),
+            Triple("Hates", { Store.hates(this@MainActivity) }, { t: String -> Store.setHates(this@MainActivity, t) }),
+        )) {
+            val text = read()
+            addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
+            val head = Look.text(this@MainActivity, p, "$title (${Store.nameCount(text)} names)", 14f, p.text, bold = true)
+            addView(head)
+            addView(Look.text(this@MainActivity, p, "One player name per line.", 12f, p.muted))
+            val e = edit(text, multiLine = true)
+            onChange(e) { t ->
+                write(t)
+                head.text = "$title (${Store.nameCount(t)} names)"
+            }
+            addView(e)
+        }
+        communityView = para(communityText(), p.muted, 13f)
+        action("Add yourself to the community list") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://thefrozenfishy.github.io/exedra-dmg-calc/#/link-raid")))
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "No browser found", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun communityText() = community?.let { "Community list: $it players (fetched when the bot starts)." }
+        ?: "Community list: fetched when the bot starts."
+
+    private fun fetchCommunityCount() {
+        Thread {
+            val n = try {
+                val c = URL(COMMUNITY_URL).openConnection() as HttpURLConnection
+                c.connectTimeout = 10_000
+                c.readTimeout = 15_000
+                try {
+                    if (c.responseCode == 200) Store.nameCount(c.inputStream.bufferedReader().use { it.readText() }) else null
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                null
+            }
+            // only the label: rebuilding the page would take the focus out of a text box
+            if (n != null) runOnUiThread {
+                community = n
+                communityView?.text = communityText()
+            }
+        }.start()
+    }
+
+    /** Find the game among the installed launcher apps by its name. */
+    private fun openGame() {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val game = packageManager.queryIntentActivities(launcher, 0).firstOrNull {
+            val label = it.loadLabel(packageManager).toString().lowercase()
+            "exedra" in label || "madoka" in label || "まどドラ" in label
+        }
+        if (game == null) {
+            Toast.makeText(this, "Couldn't find the game; open it yourself", Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(packageManager.getLaunchIntentForPackage(game.activityInfo.packageName) ?: return)
+    }
+
+    companion object {
+        const val COMMUNITY_URL = "https://raw.githubusercontent.com/thefrozenfishy/exedra-link-raid-automation/main/community.txt"
+    }
+}
