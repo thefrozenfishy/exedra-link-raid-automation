@@ -1,0 +1,310 @@
+# Generated from link_raid_automation.py setup_text_locations (v1 PC coordinates).
+# Coordinates are fractions of the 16:9 reference canvas (1920x1080).
+# ax = horizontal Unity anchor inside the safe area: 0 = left edge, 0.5 = centred 16:9 block, 1 = right edge.
+# verified = position checked on a 2340x1080 phone against the PC capture. mobile_dy = extra px (ref) on mobile.
+
+[result_box]
+rect = [0.23, 0.835, 0.275, 0.878]
+
+[crys_diff]
+rect = [0.23, 0.84, 0.285, 0.89]
+
+[scroll_bar]
+rect = [0.685, 0.9, 0.695, 0.93]
+ax = 0.0
+verified = true
+
+[battles_joined]
+rect = [0.67, 0.86, 0.69, 0.9]
+verified = true
+
+[battles_ended]
+rect = [0.74, 0.86, 0.76, 0.9]
+verified = true
+
+[retreat_box]
+rect = [0.78, 0.88, 0.88, 0.95]
+
+[crys_ex_continue_box]
+rect = [0.75, 0.9, 0.85, 0.95]
+
+[daily_bonus_box]
+rect = [0.3, 0.1, 0.7, 0.3]
+
+[lp_refills_remaining]
+rect = [0.525, 0.55, 0.545, 0.6]
+
+[qp_refills_remaining]
+rect = [0.525, 0.58, 0.545, 0.63]
+
+[daily_reward_pic_box]
+rect = [0.35, 0.35, 0.65, 0.6]
+
+[join_back_box]
+rect = [0.45, 0.86, 0.55, 0.93]
+
+[host_back_box]
+rect = [0.55, 0.86, 0.65, 0.93]
+
+[follow_box]
+rect = [0.56, 0.87, 0.67, 0.92]
+
+[crys_retry_box]
+rect = [0.87, 0.86, 0.94, 0.93]
+
+[team_name]
+rect = [0.4, 0.44, 0.6, 0.5]
+verified = true
+
+[crys_team_name]
+rect = [0.46, 0.45, 0.6, 0.55]
+
+[party_box]
+rect = [0.29, 0.44, 0.35, 0.5]
+
+[skip_box]
+rect = [0.3, 0.8, 0.4, 0.86]
+
+[skip_box2]
+rect = [0.45, 0.8, 0.55, 0.86]
+
+[play_box]
+rect = [0.6, 0.84, 0.7, 0.9]
+verified = true
+
+[join_button]
+point = [0.85, 0.87]
+ax = 0.845
+verified = true
+mobile_dy = 29
+
+[join_button_box]
+rect = [0.81, 0.85, 0.9, 0.91]
+ax = 0.845
+verified = true
+mobile_dy = 29
+
+[battle_already_ended]
+rect = [0.4, 0.45, 0.6, 0.55]
+
+[games_until_daily_bonus]
+rect = [0.74, 0.76, 0.755, 0.81]
+
+[battle_already_ended_ok]
+point = [0.5, 0.77]
+
+[crys_multi_ticket_confirm]
+point = [0.7, 0.77]
+
+[boss_hp]
+rect = [0.385, 0.162, 0.39, 0.172]
+
+[joined_battles]
+rect = [0.542, 0.02, 0.564, 0.08]
+ax = 0.0
+verified = true
+
+[join_battles_tab]
+point = [0.2, 0.2]
+ax = 0.0
+verified = true
+
+[joined_battles_tab]
+point = [0.2, 0.3]
+ax = 0.0
+verified = true
+
+[crys_kioku_tab]
+rect = [0.15, 0.27, 0.22, 0.32]
+
+[play_button]
+point = [0.6, 0.85]
+
+[refresh_button]
+point = [0.31, 0.03]
+ax = 0.0
+verified = true
+
+[join_screen_button]
+point = [0.7, 0.87]
+verified = true
+
+[host_screen_button]
+point = [0.3, 0.85]
+verified = true
+
+[host_battle_button]
+point = [0.4, 0.85]
+
+[next_team]
+point = [0.28, 0.58]
+
+[crys_next_team]
+point = [0.28, 0.62]
+
+[join_lvl]
+rect = [0.705, 0.18, 0.765, 0.22]
+ax = 0.7
+verified = true
+
+[no_join_available]
+rect = [0.5, 0.42, 0.7, 0.52]
+ax = 0.0
+
+[current_player_count]
+rect = [0.75, 0.41, 0.76, 0.46]
+ax = 0.7
+verified = true
+
+[round_box]
+rect = [0.54, 0.5, 0.66, 0.55]
+
+[host_button]
+point = [0.73, 0.85]
+
+[can_host_box]
+rect = [0.32, 0.87, 0.43, 0.92]
+
+[ongoing_hosts_box]
+rect = [0.32, 0.69, 0.4, 0.74]
+
+[in_progress_box]
+rect = [0.3, 0.8, 0.45, 0.9]
+
+[tap_to_continue]
+rect = [0.4, 0.9, 0.6, 1.0]
+
+[host_difficulty]
+rect = [0.73, 0.15, 0.82, 0.2]
+
+[host_decrement]
+point = [0.64, 0.19]
+
+[host_ex_label]
+rect = [0.68, 0.14, 0.8, 0.2]
+
+[host_ex_exit]
+point = [0.569, 0.17]
+
+[host_ex_enter]
+point = [0.915, 0.172]
+
+[host_increment]
+point = [0.84, 0.19]
+
+[crys_result_box]
+rect = [0.65, 0.3, 0.85, 0.4]
+
+[crys_result_box2]
+rect = [0.65, 0.1, 0.85, 0.2]
+
+[crys_obtain_box_4]
+rect = [0.62, 0.215, 0.649, 0.27]
+
+[party_suggest_box]
+rect = [0.02, 0.9, 0.08, 0.96]
+ax = 0.0
+
+[crys_quest_team_select]
+rect = [0.36, 0.06, 0.64, 0.11]
+
+[upper_current_play_mode]
+rect = [0.813, 0.04, 0.85, 0.07]
+ax = 1.0
+
+[current_play_mode]
+rect = [0.816, 0.05, 0.848, 0.085]
+ax = 1.0
+
+[menu_button]
+point = [0.95, 0.08]
+ax = 1.0
+verified = true
+
+[quests_button]
+point = [0.9, 0.85]
+
+[upgrade_button]
+point = [0.45, 0.6]
+
+[raid_button]
+point = [0.6, 0.3]
+
+[hosting_back_button]
+point = [0.05, 0.05]
+ax = 0.0
+verified = true
+
+[crys_button]
+point = [0.75, 0.5]
+
+[crys_flame_button]
+point = [0.1, 0.5]
+
+[crys_aqua_button]
+point = [0.25, 0.5]
+
+[crys_forest_button]
+point = [0.4, 0.5]
+
+[crys_light_button]
+point = [0.55, 0.5]
+
+[crys_dark_button]
+point = [0.7, 0.5]
+
+[crys_void_button]
+point = [0.85, 0.5]
+
+[crys_rightmost_button]
+point = [0.93, 0.45]
+
+[next_box]
+rect = [0.95, 0.95, 1.0, 1.0]
+pc_only = true
+
+[reward_orb_box]
+rect = [0.43, 0.3, 0.57, 0.6]
+
+[reward_diff_box]
+rect = [0.61, 0.56, 0.65, 0.61]
+
+[host_button_colour]
+rect = [0.8, 0.86, 0.82, 0.91]
+
+[screen]
+rect = [0.0, 0.0, 1.0, 1.0]
+
+# ---- repeated rows (index i = 0..count-1, y shifted by step_y*i) ----
+
+[union]
+verified = true
+rect = [0.745, 0.475, 0.83, 0.51]
+ax = 0.7
+step_y = 0.093
+count = 3
+
+[player_with_union]
+verified = true
+rect = [0.745, 0.505, 0.92, 0.555]
+ax = 0.7
+step_y = 0.093
+count = 3
+
+[player_without_union]
+verified = true
+rect = [0.745, 0.49, 0.92, 0.54]
+ax = 0.7
+step_y = 0.093
+count = 3
+
+[crys_obtain_box]
+rect = [0.62, 0.725, 0.649, 0.78]
+step_y = -0.125
+count = 5
+
+[scroll_location]
+point = [0.6667, 0.75]
+ax = 0.0
+
+# current_difficulty: x depends on the boss name width, see Regions::current_difficulty(offset).
