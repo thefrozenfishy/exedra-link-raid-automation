@@ -44,6 +44,33 @@ rect = [0.525, 0.58, 0.545, 0.63]
 [daily_reward_pic_box]
 rect = [0.35, 0.35, 0.65, 0.6]
 
+[login_bonus_title]
+rect = [0.1, 0.06, 0.34, 0.18]
+# "Login Bonus" title of the daily login bonus panel (centred 16:9 block). The PC told this screen
+# apart by the "Next" key hint in the bottom right (next_box), which phones don't show
+verified = true
+
+[news_hide_today]
+rect = [0.195, 0.795, 0.34, 0.85]
+# "Hide for Today" checkbox under the news carousel: on every news page, unlike the banner's own
+# button ("To Fate Weave", ...). The PC knew news by the "Close" key hint (next_box), phones show none.
+# Glowing grey on a light panel: keep the box tight to the words, a wider one reads as noise
+verified = true
+
+[news_close]
+point = [0.959, 0.053]
+# the close "X" (top right) of the news carousel and of the notice board, which sit ~18 px apart on
+# a 2340x1080 phone: between both centres. menu_button (0.95, 0.08), which v1 tapped here, lands on
+# the carousel X's lower-left tip
+ax = 1.0
+verified = true
+
+[notice_tabs]
+rect = [0.24, 0.05, 0.76, 0.115]
+# the "News | Info | Issues" tab row of the notice board (opened after the news carousel); the
+# board is closed with the same X as the carousel (news_close)
+verified = true
+
 [join_back_box]
 rect = [0.45, 0.86, 0.55, 0.93]
 # the bottom row of buttons sits ~29 ref px lower on a 20:9 phone (like join_button_box and
@@ -112,6 +139,12 @@ rect = [0.74, 0.76, 0.755, 0.81]
 
 [battle_already_ended_ok]
 point = [0.5, 0.77]
+
+[item_validity_ok]
+point = [0.5, 0.795]
+# "OK" of the Item Validity Confirmation popup (2340x1080 phone: button y 820-900, centred); the
+# title itself is read through daily_bonus_box
+verified = true
 
 [crys_multi_ticket_confirm]
 point = [0.7, 0.77]

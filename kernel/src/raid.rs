@@ -75,6 +75,8 @@ pub enum State {
     BattleOnManual,
     BattleOnSemi,
     Continue,
+    /// "Item Validity Confirmation": items about to expire (new in the Rust port; v1 got stuck)
+    ItemValidity,
 }
 
 /// Player lists for joining (v1 friends.txt, hates.txt and the online community list),
@@ -344,13 +346,27 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         let img = imgops::crop_for_ocr(self.frame()?, &layout, r, 2);
         let g = imgops::to_gray(&img);
         let g = if make_bw { imgops::otsu(&g) } else { g };
+        self.ocr_gray(&g, tag, whitelist)
+    }
+
+    /// `text`, with the crop's contrast stretched first (1st..99th percentile to 0..255): for
+    /// glowing grey text on a light panel, which OCR otherwise reads as noise.
+    fn text_stretched(&mut self, name: &str) -> PResult<String> {
+        let layout = self.layout;
+        let r = self.rect(name);
+        let img = imgops::crop_for_ocr(self.frame()?, &layout, r, 2);
+        let g = imgops::stretch(&imgops::to_gray(&img), 0.01, 0.99);
+        Ok(normalize_1_and_0(&self.ocr_gray(&g, name, None)?))
+    }
+
+    fn ocr_gray(&mut self, g: &image::GrayImage, tag: &str, whitelist: Option<&str>) -> PResult<String> {
         let req = OcrRequest { mode: OcrMode::Block, whitelist: whitelist.map(String::from) };
-        let mut raw = self.p.ocr(&imgops::gray_to_frame(&g), &req)?;
+        let mut raw = self.p.ocr(&imgops::gray_to_frame(g), &req)?;
         if raw.trim().is_empty() {
             // Windows OCR sometimes reads nothing from a tight crop that it reads fine with some
             // room around it ("Retry" on a 2340x1080 phone: "" as is, "Retry" with a margin). One
             // retry with a margin in the crop's border colour; reads that work are unchanged.
-            raw = self.p.ocr(&imgops::gray_to_frame(&imgops::pad_gray(&g, 24)), &req)?;
+            raw = self.p.ocr(&imgops::gray_to_frame(&imgops::pad_gray(g, 24)), &req)?;
         }
         let mut t: String = raw.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
         if let Some(w) = whitelist {
@@ -853,6 +869,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             return Ok(TowerNextScreen);
         }
         let daily = self.text01("daily_bonus_box")?;
+        if daily.contains("va11d1ty") {
+            return Ok(ItemValidity);
+        }
         if has(&daily, "da11y") {
             if daily.contains("r1ng") {
                 return Ok(RefillLp);
@@ -914,6 +933,21 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
         if self.text01("crys_ex_continue_box")?.contains("c0nt") {
             return Ok(ExScreen);
+        }
+        // the login bonus panel: the PC knew it by the "Next" key hint (next_box), phones show none
+        let login = self.text01("login_bonus_title")?;
+        if login.contains("10g1n") && login.contains("b0nus") {
+            return Ok(DailyBonus);
+        }
+        // the news carousel: "Hide for Today" is under every page (the banner's own button changes)
+        let hide = self.text_stretched("news_hide_today")?;
+        if has(&hide, "0day") || hide.contains("h1de") {
+            return Ok(News);
+        }
+        // the notice board behind it: "News | Info | Issues" tabs
+        let tabs = self.text01("notice_tabs")?;
+        if tabs.contains("1ssue") || (tabs.contains("news") && tabs.contains("1nf0")) {
+            return Ok(News);
         }
         let next = self.text01("next_box")?;
         if next.contains("next") {
@@ -1044,6 +1078,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 self.join_with_strongest_team = false;
             }
             ConnectionIssue => self.click_name("battle_already_ended_ok")?,
+            ItemValidity => self.click_name("item_validity_ok")?,
             HostSkipPrompt => self.click_name("play_button")?,
             HomeScreenCannotHost | HomeScreenWaitingForFirstGameToFinish => {
                 let now = self.p.now_ms();
@@ -1139,7 +1174,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                     self.wait(30.0)?;
                 }
             }
-            News => self.click_name("menu_button")?,
+            News => self.click_name("news_close")?,
             HomeScreen => {
                 self.click_name("quests_button")?;
                 self.wait(0.5)?;
@@ -1351,6 +1386,7 @@ pub fn state_name(s: State) -> &'static str {
         DailyBonusCounter => "DAILY_BONUS_COUNTER",
         DailyBonus => "DAILY_BONUS",
         BattleAlreadyEnded => "BATTLE_ALREADY_ENDED",
+        ItemValidity => "ITEM_VALIDITY",
         ConnectionIssue => "CONNECTION_ISSUE",
         HostSkipPrompt => "HOST_SKIP_PROMPT",
         ClaimHostResults => "CLAIM_HOST_RESULTS",

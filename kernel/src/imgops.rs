@@ -81,6 +81,34 @@ pub fn blur(g: &GrayImage, sigma: f32) -> GrayImage {
     imageproc::filter::gaussian_blur_f32(g, sigma)
 }
 
+/// Linear contrast stretch: the `lo`..`hi` quantiles of the pixel values become 0..255.
+pub fn stretch(g: &GrayImage, lo: f32, hi: f32) -> GrayImage {
+    let mut hist = [0u32; 256];
+    for p in g.pixels() {
+        hist[p.0[0] as usize] += 1;
+    }
+    let n = g.pixels().len().max(1) as f32;
+    let quantile = |q: f32| {
+        let mut acc = 0u32;
+        for (v, c) in hist.iter().enumerate() {
+            acc += c;
+            if acc as f32 >= q * n {
+                return v as f32;
+            }
+        }
+        255.0
+    };
+    let (a, b) = (quantile(lo), quantile(hi));
+    if b <= a {
+        return g.clone();
+    }
+    let mut out = g.clone();
+    for p in out.pixels_mut() {
+        p.0[0] = (((p.0[0] as f32 - a) * 255.0 / (b - a)).clamp(0.0, 255.0)) as u8;
+    }
+    out
+}
+
 /// cv2.threshold(..., THRESH_BINARY + THRESH_OTSU) -> 0/255.
 pub fn otsu(g: &GrayImage) -> GrayImage {
     let t = imageproc::contrast::otsu_level(g);
