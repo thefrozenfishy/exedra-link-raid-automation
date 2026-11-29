@@ -20,7 +20,7 @@ Download from [releases](https://github.com/thefrozenfishy/exedra-crys-reader/re
 Needs Windows 10 or 11, nothing else to install.
 
 1. Run the game in a 16:9 window and open a kioku page as above.
-2. Start `crys_reader.exe`. A small panel opens on top of the game: pick the output (a new
+2. Start `crys_reader.exe`. A small panel opens in the game's top-left corner (drag it anywhere): pick the output (a new
    file, or continue one: it skips kioku already in it), whether to read crys or only levels,
    and the speed, then press **Start**.
 3. The panel shrinks to a round bubble showing how many kioku it has read. Drag it anywhere
@@ -51,7 +51,7 @@ Needs Android 11 or newer. The app reads the game on the phone itself, no PC nee
 4. Open the game on a kioku page as above and press **Start** on the small panel in the top-left
    corner. The panel shrinks into a round bubble showing how many kioku it has read; drag it
    along the edge if it's in your way (keep it at the left or right edge), tap it to get
-   Pause / Stop back. To close it, drag the bubble onto the **✕** at the bottom of the screen
+   Pause / Stop back. The panel can be dragged too. To close it, drag the bubble onto the **✕** at the bottom of the screen
    ("Open the game" in the app brings it back).
 5. When it's done, press **Share** on the panel, or in the app use **Share** / **Save to Downloads**,
    and import the file on the

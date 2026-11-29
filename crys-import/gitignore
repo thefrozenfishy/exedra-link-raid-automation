@@ -11,3 +11,7 @@ shells/android/build/
 shells/android/app/build/
 shells/android/app/src/main/jniLibs/
 shells/android/local.properties
+
+# overlay settings (written next to the results)
+crys_reader_settings.json
+layouts/

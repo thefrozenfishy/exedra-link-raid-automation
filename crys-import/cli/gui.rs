@@ -175,6 +175,8 @@ struct App {
     file: Option<PathBuf>,
     size: Vec2,
     error_shown: bool,
+    /// Moved onto the game's top-left corner yet (first frame, once the scale is known).
+    placed: bool,
 }
 
 fn list_files() -> Vec<(PathBuf, usize)> {
@@ -211,7 +213,7 @@ impl App {
             saved.speed = args.sleep;
         }
         let files = list_files();
-        App { args, shared, bubble: false, choice: None, files, saved, remove: None, file: None, size: Vec2::ZERO, error_shown: false }
+        App { args, shared, bubble: false, choice: None, files, saved, remove: None, file: None, size: Vec2::ZERO, error_shown: false, placed: false }
     }
 
     fn run_state(&self) -> Run {
@@ -352,7 +354,13 @@ impl App {
             });
         });
         if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
-            ui.hyperlink_to(RichText::new(format!("New version {latest} available")).size(12.0), url);
+            let l = ui.add(
+                egui::Label::new(RichText::new(format!("New version {latest} available")).color(ACCENT).underline().size(12.0))
+                    .sense(Sense::click()),
+            );
+            if l.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                open_link(&url);
+            }
         }
     }
 
@@ -481,7 +489,7 @@ impl App {
                 }
             }
             if small_button(ui, "Toolbox").clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys"));
+                open_link("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys");
             }
             if small_button(ui, "OK").clicked() {
                 *self.shared.run.lock().unwrap() = Run::Idle;
@@ -513,6 +521,29 @@ fn section(ui: &mut egui::Ui, title: &str) {
     ui.label(RichText::new(title.to_uppercase()).color(ACCENT_STRONG).size(11.0).strong());
 }
 
+/// Open a web page in the default browser (eframe's own link opening is off in this build).
+fn open_link(url: &str) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    #[cfg(not(windows))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
+/// Top-left corner of the game's client area in physical screen pixels, if the game is open.
+fn game_origin(target: &str) -> Option<(f32, f32)> {
+    #[cfg(windows)]
+    {
+        let w = crate::window::GameWindow::find(target).ok()?;
+        let (x, y, _, _) = w.client_rect().ok()?;
+        Some((x as f32, y as f32))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = target;
+        None
+    }
+}
+
 fn open_folder(f: &Path) {
     let abs = std::fs::canonicalize(f).unwrap_or_else(|_| f.to_path_buf());
     #[cfg(windows)]
@@ -537,6 +568,15 @@ impl eframe::App for App {
             self.error_shown = true;
             self.set_bubble(&ctx, false);
         }
+        // start on top of the game, in its top-left corner (falls back to the last position)
+        if !self.placed {
+            if let Some(ppp) = ctx.input(|i| i.viewport().native_pixels_per_point) {
+                self.placed = true;
+                if let Some((x, y)) = game_origin(&self.args.target) {
+                    ctx.send_viewport_cmd(ViewportCommand::OuterPosition(egui::pos2(x / ppp + 12.0, y / ppp + 12.0)));
+                }
+            }
+        }
         let content = if self.bubble {
             egui::Frame::new().show(ui, |ui| self.bubble_ui(ui)).response.rect.size()
         } else {
@@ -546,8 +586,14 @@ impl eframe::App for App {
                 .corner_radius(CornerRadius::same(18))
                 .inner_margin(Margin::same(14))
                 .show(ui, |ui| {
-                    ui.set_width(PANEL_W - 28.0);
-                    self.panel_ui(ui);
+                    // the whole panel background is a drag handle (buttons etc. still get their clicks)
+                    let bg = ui.scope_builder(egui::UiBuilder::new().sense(Sense::drag()), |ui| {
+                        ui.set_width(PANEL_W - 28.0);
+                        self.panel_ui(ui);
+                    });
+                    if bg.response.drag_started() {
+                        ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+                    }
                 })
                 .response
                 .rect

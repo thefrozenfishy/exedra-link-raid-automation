@@ -4,8 +4,9 @@
 #   kioku screen (Details/Skills/Crystalis): right panel, tabs and the next arrow are
 #     right-anchored (ax = 1, +309 px on that phone).
 #   Stock screen: header, equipped-slot column and the crys grid are left-anchored (ax = 0);
-#     wider screens get extra grid columns on the right (5 on that phone), see
-#     CrysReader::grid_columns. The detail panel on the right is right-anchored.
+#     the crys grid itself is centred and gets more columns on wider screens, see
+#     crys::grid_columns (crys_nr_* x values are the PC ones). The detail panel on the right
+#     is right-anchored.
 #   cancel_save_button is a centred dialog (not measured).
 
 [kioku_name]

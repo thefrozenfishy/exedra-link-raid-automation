@@ -19,6 +19,7 @@
    always opens in the top-left corner); **—** on the panel turns it back into the bubble.
    Keep the bubble at the edges: screenshots include it, and the edge strips are the parts the
    reader doesn't read. It never blocks the reader's taps (it's touch-transparent during them).
+   The open panel can be dragged by its background as well (it stays where you put it).
    To close it, drag the bubble onto the **✕** that appears at the bottom (stops a run too);
    "Open the game" or "Show the panel" in the app brings it back.
 5. When it's done: **Share** on the panel, or in the app **Share** / **Save to Downloads**, then

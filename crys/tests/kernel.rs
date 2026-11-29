@@ -270,3 +270,134 @@ fn pc_layout_is_v1_identity() {
         }
     }
 }
+
+/// Screenshots from `crys_reader layouts` (the Stock screen at different phone shapes), checked by
+/// eye and named `<W>x<H>_safe<inset>_cols<columns>.png`: the column rule must give that count.
+/// Add a file here for every new shape a user reports.
+#[test]
+fn crys_grid_columns_match_every_recorded_layout() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/assets/layouts");
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let r = Regions::crys();
+    let mut checked = 0;
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(stem) = name.strip_suffix(".png") else { continue };
+        let parts: Vec<&str> = stem.split('_').collect();
+        let [size, safe, cols] = parts[..] else { panic!("bad layout asset name {name}") };
+        let (w, h) = size.split_once('x').unwrap();
+        let (w, h): (u32, u32) = (w.parse().unwrap(), h.parse().unwrap());
+        let inset: f32 = safe.trim_start_matches("safe").parse().unwrap();
+        let want: usize = cols.trim_start_matches("cols").parse().unwrap();
+        let l = Layout::new(w, h, Platform::Mobile).with_safe_area(inset, inset);
+        assert_eq!(grid_columns(&l, &r).len(), want, "{name}");
+        checked += 1;
+    }
+    println!("{checked} recorded layouts checked");
+}
+
+#[test]
+fn crys_in_use_badges_are_seen() {
+    use crys_kernel::crys::in_use_badge;
+    // PC, slot 1 selected: EX crys (blue badge, in slot 2) at column 0, the slot's own crys (red) at column 2
+    let f = load("tests/assets/crys_stock_inuse_pc_1024x576.png");
+    let l = Layout::new(1024, 576, Platform::Pc);
+    let r = Regions::crys();
+    let cols = grid_columns(&l, &r);
+    let y = r.tap_point(&l, "crys_nr_0_0").unwrap().1;
+    let seen: Vec<bool> = cols.iter().map(|&x| in_use_badge(&f, &l, x, y).0).collect();
+    assert_eq!(seen, vec![true, false, true, false]);
+    // the other Stock captures: red at column 0 (the selected slot's EX), blue at column 2
+    for (path, l, want) in [
+        ("tests/assets/crys_stock_pc_1024x576.png", Layout::new(1024, 576, Platform::Pc), vec![true, false, true, false]),
+        ("tests/assets/crys_stock_phone_1302x601.png", phone_scrcpy(), vec![true, false, true, false, false]),
+    ] {
+        let f = load(path);
+        let y = r.tap_point(&l, "crys_nr_0_0").unwrap().1;
+        let seen: Vec<bool> = grid_columns(&l, &r).iter().map(|&x| in_use_badge(&f, &l, x, y).0).collect();
+        assert_eq!(seen, want, "{path}");
+    }
+}
+
+#[test]
+fn short_stat_lines_survive_ocr_misreads() {
+    let n = CrysNames::bundled();
+    for (ocr, want) in [
+        ("ATK +10", "ATK +10"),
+        ("ATK +1O", "ATK +10"),
+        ("+ ATK + IO", "ATK +10"),
+        ("* ATK+10", "ATK +10"),
+        ("ATK +l2", "ATK +12"),
+        ("DEF +6", "DEF +6"),
+        ("Max HP +4O", "Max HP +40"),
+        ("Increases SPD by 4.", "Increases SPD by 4."),
+    ] {
+        assert_eq!(fuzzy_match(ocr, &n.subcrys).as_deref(), Some(want), "{ocr}");
+    }
+}
+
+#[test]
+fn stat_clean_up_leaves_every_name_intact() {
+    use crys_kernel::crys::clean_stat_text;
+    let n = CrysNames::bundled();
+    for name in n.styles.iter().chain(&n.crys).chain(&n.subcrys) {
+        assert_eq!(&clean_stat_text(name), name);
+        assert_eq!(fuzzy_match(name, &n.styles.iter().chain(&n.crys).chain(&n.subcrys).cloned().collect::<Vec<_>>()).as_deref(), Some(name.as_str()));
+    }
+}
+
+/// Real OCR reads from a PC debug log (2026-11-29), Focused Guard++ and others.
+#[test]
+fn sub_stats_from_real_ocr_reads() {
+    use crys_kernel::crys::best_match;
+    let n = CrysNames::bundled();
+    let v = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+    for (reads, want) in [
+        (v("• Increases by 2-", "+ Increases HPrecovery by 2—"), "Increases HP recovery amount by 2%."),
+        (v("Irrreue•wtecwery mwmtby3.-", "Increases HPrecoveryamountby3.—"), "Increases HP recovery amount by 3.5%."),
+        (v("• ATK+IO", "+ ATK+IO"), "ATK +10"),
+        (v("• +208", "• MaxHP+208"), "Max HP +208"),
+        (v("• 'ncreases break effect by 5.4%.", "+ Increases break effect by 5.4%."), "Increases break effect by 5.4%."),
+        (v("• Irrreases debuff Nt rate by 1%.", "+ Increases debuff hit rate by 1%."), "Increases debuff hit rate by 1%."),
+        (v("• ±buff M rate by 2.5%.", "• Increases debuff hit rate by 2.5%."), "Increases debuff hit rate by 2.5%."),
+        (v("• RES by 1.2%.", "+ Increases debuff RES by 1.2%."), "Increases debuff RES by 1.2%."),
+        (v("Increases SPD by 4.", "e Increases SPD by 4."), "Increases SPD by 4."),
+        (v("Increases HP recovery amount by 1...", ""), "Increases HP recovery amount by 1%."),
+    ] {
+        assert_eq!(best_match(&reads, &n.subcrys).as_deref(), Some(want), "{reads:?}");
+    }
+    assert_eq!(best_match(&v("", ""), &n.subcrys), None);
+    // "by 1. …" is 1.2% or 1.5%: nothing visible tells them apart, the highest is taken
+    assert_eq!(best_match(&v("Increases HP recovery amount by 1. ...", ""), &n.subcrys).as_deref(), Some("Increases HP recovery amount by 1.5%."));
+    assert_eq!(best_match(&v("Increases break effect by 5. ...", ""), &n.subcrys).as_deref(), Some("Increases break effect by 5.8%."));
+    assert!(crys_kernel::crys::truncation_ambiguous("Increases HP recovery amount by 1. ...", &n.subcrys));
+    assert!(!crys_kernel::crys::truncation_ambiguous("Increases HPrecoveryamountby3.—", &n.subcrys));
+}
+
+/// `crys_reader layouts` on a 1080 px tall phone with a 111 px cutout (2026-11-29): width ->
+/// (columns, first column centre x), measured from the screenshots. Plus the PC (no cutout).
+#[test]
+fn crys_grid_columns_match_measured_phone_shapes() {
+    let r = Regions::crys();
+    for (w, n, x0) in [
+        (1920, 3, 405.0),
+        (2040, 3, 465.0),
+        (2160, 4, 435.0),
+        (2220, 4, 465.0),
+        (2280, 5, 405.0),
+        (2340, 5, 435.0),
+        (2400, 5, 465.0),
+        (2460, 6, 405.0),
+        (2520, 6, 435.0),
+        (2640, 7, 405.0),
+    ] {
+        let l = Layout::new(w, 1080, Platform::Mobile).with_safe_area(111.0, 111.0);
+        let cols = grid_columns(&l, &r);
+        assert_eq!(cols.len(), n, "{w}x1080 columns");
+        assert!((cols[0] - x0).abs() <= 4.0, "{w}x1080 first column at {} not {x0}", cols[0]);
+        assert!((cols[1] - cols[0] - 180.0).abs() < 1.0);
+    }
+    let pc = grid_columns(&Layout::new(1920, 1080, Platform::Pc), &r);
+    assert_eq!(pc.len(), 4);
+    assert!((pc[0] - 0.163 * 1920.0).abs() <= 4.0, "PC first column {}", pc[0]);
+}

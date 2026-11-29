@@ -141,10 +141,11 @@ impl GameWindow {
         Ok(Frame::new(cw, ch, rgba))
     }
 
-    /// Bring the game to the front, run `f` with screen coordinates of client (x, y), then put the
-    /// cursor and the previously focused window back (v1 `click`).
+    /// Bring the game to the front, run `f` with screen coordinates of client (x, y), then move
+    /// the pointer off the game and put the cursor and the previously focused window back
+    /// (v1 `click`, plus the move-off).
     fn with_focus(&self, x: f32, y: f32, f: impl FnOnce(i32, i32)) -> Result<(), String> {
-        let (cx, cy, _, _) = self.client_rect()?;
+        let (cx, cy, cw, ch) = self.client_rect()?;
         unsafe {
             let prev = GetForegroundWindow();
             let _ = SetForegroundWindow(self.hwnd);
@@ -152,8 +153,16 @@ impl GameWindow {
             let mut cur = POINT::default();
             let _ = GetCursorPos(&mut cur);
             f(cx + x.round() as i32, cy + y.round() as i32);
-            // v1 restored the cursor with pyautogui.moveTo (SetCursorPos)
-            let _ = SetCursorPos(cur.x, cur.y);
+            // A real move event off the game: SetCursorPos alone doesn't tell the game the pointer
+            // left, so it kept hovering the last clicked element, which can change what we read.
+            let (px, py) = park_point(cx, cy, cw as i32, ch as i32);
+            Self::move_abs(px, py);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            // back to where the user had it, unless that is on the game (then it stays parked)
+            let inside = cur.x >= cx && cur.x < cx + cw as i32 && cur.y >= cy && cur.y < cy + ch as i32;
+            if !inside {
+                let _ = SetCursorPos(cur.x, cur.y);
+            }
             std::thread::sleep(std::time::Duration::from_millis(20));
             if !prev.0.is_null() && IsWindow(prev).as_bool() {
                 let _ = SetForegroundWindow(prev);
@@ -209,5 +218,25 @@ impl GameWindow {
                 std::thread::sleep(std::time::Duration::from_millis(notch_pause_ms));
             }
         })
+    }
+}
+
+/// A spot just outside the game's client area on the primary screen (right, left, below, above);
+/// when the game covers the whole screen, its bottom-right corner pixel.
+fn park_point(cx: i32, cy: i32, cw: i32, ch: i32) -> (i32, i32) {
+    let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let gap = 12;
+    let mid_y = (cy + ch / 2).clamp(0, sh - 1);
+    let mid_x = (cx + cw / 2).clamp(0, sw - 1);
+    if cx + cw + gap < sw {
+        (cx + cw + gap, mid_y)
+    } else if cx - gap >= 0 {
+        (cx - gap, mid_y)
+    } else if cy + ch + gap < sh {
+        (mid_x, cy + ch + gap)
+    } else if cy - gap >= 0 {
+        (mid_x, cy - gap)
+    } else {
+        (sw - 1, sh - 1)
     }
 }

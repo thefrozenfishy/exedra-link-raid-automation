@@ -92,6 +92,7 @@ crys_reader screenshot [--phone] [out.png]     save what the tool sees
 crys_reader overlay [--phone] [out.png]        draw the regions it reads on the current screen
 crys_reader overlay --image shot.png [--pc]    ... or on a saved screenshot
 crys_reader scroll <notches> [region]          phone: test the swipe for N wheel notches
+crys_reader layouts [width ...]                phone: screenshots + overlays at 16:9 .. 22:9 (see below)
 cargo test -p crys-kernel                      layout, digits, colours, names (PC + phone captures)
 ```
 
@@ -101,3 +102,33 @@ cargo test -p crys-kernel                      layout, digits, colours, names (P
 `kernel/`, `shells/`, `Cargo.toml` or `Cargo.lock`: runs the kernel tests, stamps the version
 (`v<run number>`, continuing the Python numbering so the in-app update check keeps working),
 tags `version-<n>` and publishes the release. `icon.ico` is embedded by `shells/cli/build.rs`.
+
+## Phone screen shapes (grid columns)
+
+The Stock grid gets more columns on wider screens and is centred (3 on a 16:9 phone with a
+camera cutout, 4 on PC, 5 on 19.5:9, 7 on 22:9). `crys::grid_columns` predicts them from the
+layout; the 10 shapes measured on 2026-11-29 (1920..2640 x 1080, 111 px cutout) are pinned by
+`crys_grid_columns_match_measured_phone_shapes`.
+
+Sweep the shapes on one phone (it resizes the screen with `adb shell wm size`, the game
+re-lays itself out, then the size is restored):
+
+```
+crys_reader layouts                 # 16:9, 17:9, 18:9, 18.5:9, 19:9, 19.5:9, 20:9, 20.5:9, 21:9, 22:9
+crys_reader layouts 2400 2460      # or exact landscape widths
+```
+
+Open the game on the **Stock** screen (crys grid visible, nothing changed so leaving it asks
+nothing) first. The game lays the grid out when the Stock screen opens, not on a resize, so after
+each resize the command taps back to the kioku screen and SET again. If that misses on some
+shape, `crys_reader layouts manual` waits for Enter after each resize so you can re-open the
+Stock screen by hand. [MEASURED 2026-11-29] re-opening the Stock screen wasn't enough on the
+test phone: the game had to be restarted for the grid to use the new size, so use `manual`. `layouts/` gets
+`<W>x<H>_safe<inset>.png`, `..._overlay.png` and `summary.txt`. In each overlay the green
+markers of the first grid row must sit on every crys column and nothing else. If the camera
+cutout can be switched for the game (Samsung: Settings > Display > Camera cutout / Full screen
+apps), sweep once with each setting: the cutout changes the safe area and with it the columns.
+
+To pin a checked shape: copy its plain screenshot to `kernel/tests/assets/layouts/` as
+`<W>x<H>_safe<inset>_cols<columns you counted>.png`; `cargo test -p crys-kernel` then checks
+the rule against it (`crys_grid_columns_match_every_recorded_layout`).

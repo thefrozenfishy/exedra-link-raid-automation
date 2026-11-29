@@ -83,8 +83,140 @@ impl CrysNames {
 ///
 /// v1's `normalize` was `re.sub(r"\\s+", "", t).lower()`, which only removes a literal
 /// backslash-s, so in practice it just lowercases; kept as is.
+/// OCR clean-up for stat lines: drops the leading bullet (✦ often reads as "+", "*", "•") and
+/// fixes the number after a "+" ("ATK +1O" / "ATK + IO" -> "ATK +10"). Windows OCR misreads
+/// short lines like "ATK +10" that way, and a wrong digit ties with other "ATK +N" names.
+pub fn clean_stat_text(text: &str) -> String {
+    let t = text.trim().trim_start_matches(|c: char| " +*•·◆◇✦✧-.,'`".contains(c)).trim();
+    let mut out = String::with_capacity(t.len());
+    let mut chars = t.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '+' {
+            while chars.peek() == Some(&' ') {
+                chars.next();
+            }
+            // digits (and look-alikes) right after the plus
+            while let Some(&d) = chars.peek() {
+                let fixed = match d {
+                    '0'..='9' => d,
+                    'O' | 'o' | 'D' | 'Q' => '0',
+                    'I' | 'l' | '|' | 'i' | '!' => '1',
+                    'S' | 's' => '5',
+                    'B' => '8',
+                    'Z' | 'z' => '2',
+                    _ => break,
+                };
+                out.push(fixed);
+                chars.next();
+            }
+        }
+    }
+    out
+}
+
+/// The game cuts long sub-stat texts to fit their box: "...amount by 3. …" / "...amount by 2…".
+/// [MEASURED PC 2026-11-29] the text keeps as many characters as fit, then "…". A visible "."
+/// after the number means a decimal follows ("3." -> 3.5%); no "." means the next character was
+/// the wider "%" ("2…" -> 2%), since a "." would have fit. The UI scales uniformly, so the cut is
+/// the same on every screen. Returns the matching name and how many characters matched.
+pub fn match_truncated(text: &str, names: &[String]) -> Option<(String, f64)> {
+    let t = clean_stat_text(text);
+    let ell = |c: char| "—–-…".contains(c);
+    let trimmed = t.trim_end();
+    // the ellipsis: a dash-like glyph, or 3+ dots
+    let (body, decimal) = if trimmed.ends_with(ell) {
+        let b = trimmed.trim_end_matches(|c: char| ell(c) || c == ' ');
+        match b.strip_suffix('.') {
+            Some(b2) => (b2.trim_end_matches('.'), true),
+            None => (b, false),
+        }
+    } else if trimmed.ends_with("...") {
+        let dots = trimmed.chars().rev().take_while(|&c| c == '.' || c == ' ').filter(|&c| c == '.').count();
+        (trimmed.trim_end_matches(|c: char| c == '.' || c == ' '), dots >= 4)
+    } else {
+        return None;
+    };
+    let digits: String = body.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let stem: String = body[..body.len() - digits.len()].chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    let mut best: Option<(String, f64)> = None;
+    for n in names {
+        // "<stem><int>[.<frac>]%." 
+        let Some(i) = n.find(|c: char| c.is_ascii_digit()) else { continue };
+        let (nstem, num) = n.split_at(i);
+        let int: String = num.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let has_dec = num[int.len()..].starts_with('.') && num[int.len() + 1..].starts_with(|c: char| c.is_ascii_digit());
+        if int != digits || has_dec != decimal {
+            continue;
+        }
+        let nstem: String = nstem.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+        let r = sequence_ratio(&stem, &nstem);
+        let m = r * (stem.chars().count() + nstem.chars().count()) as f64 / 2.0;
+        // equal match (same stat, e.g. "by 1. …" = 1.2% or 1.5%): the highest value, so the
+        // result is at least consistent
+        let better = match &best {
+            None => true,
+            Some((bn, bm)) => m > *bm + 1e-9 || ((m - *bm).abs() <= 1e-9 && stat_value(n) > stat_value(bn)),
+        };
+        if r >= 0.6 && better {
+            best = Some((n.clone(), m));
+        }
+    }
+    best
+}
+
+/// The number in a stat name ("...by 1.5%." -> 1.5).
+fn stat_value(n: &str) -> f64 {
+    let s: String = n.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    s.trim_end_matches('.').parse().unwrap_or(0.0)
+}
+
+/// A cut-off text that fits more than one name (e.g. "by 1. …" = 1.2% or 1.5%).
+/// [UNCERTAIN] which one the game shows can't be told from the visible text;
+/// [`match_truncated`] then takes the highest.
+pub fn truncation_ambiguous(text: &str, names: &[String]) -> bool {
+    let Some((best, _)) = match_truncated(text, names) else { return false };
+    let key = |n: &str| {
+        let i = n.find(|c: char| c.is_ascii_digit()).unwrap_or(n.len());
+        let int: String = n[i..].chars().take_while(|c| c.is_ascii_digit()).collect();
+        let rest = &n[i + int.len()..];
+        let dec = rest.starts_with('.') && rest[1..].starts_with(|c: char| c.is_ascii_digit());
+        (n[..i].to_string(), int, dec)
+    };
+    let k = key(&best);
+    names.iter().filter(|n| key(n) == k).count() > 1
+}
+
+/// [`fuzzy_match`] plus how many characters matched (to pick the better of several OCR reads).
+pub fn fuzzy_match_scored(text: &str, names: &[String]) -> Option<(String, f64)> {
+    if let Some(r) = match_truncated(text, names) {
+        return Some(r);
+    }
+    let name = fuzzy_match(text, names)?;
+    let t = clean_stat_text(text);
+    let r = sequence_ratio(&t, &name);
+    Some((name.clone(), r.max(if t.to_lowercase().contains(&name.to_lowercase()) { 1.0 } else { 0.0 }) * (t.chars().count() + name.chars().count()) as f64 / 2.0))
+}
+
+/// The best name over several OCR reads of the same box (most matched characters).
+pub fn best_match(texts: &[String], names: &[String]) -> Option<String> {
+    texts
+        .iter()
+        .filter_map(|t| fuzzy_match_scored(t, names))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(n, _)| n)
+}
+
 pub fn fuzzy_match(text: &str, names: &[String]) -> Option<String> {
+    let text = &clean_stat_text(text);
     let norm = text.to_lowercase();
+    // an exact name (after clean-up) wins outright: "ATK +10" must not lose to "ATK +12"
+    if let Some(n) = names.iter().find(|n| n.to_lowercase() == norm) {
+        return Some(n.clone());
+    }
     for n in names {
         if norm.contains(&n.to_lowercase()) {
             return Some(n.clone());
@@ -381,6 +513,18 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         self.ocr_rect(r, name)
     }
 
+    /// The OCR text of both variants (bw, gray), for callers that pick by match.
+    fn ocr_rect_variants(&mut self, r: PxRect, name: &str) -> PResult<Vec<String>> {
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let (bw, gray) = imgops::prepare_variants(&img);
+        let mut out = vec![];
+        for (v, vn) in [(bw, "bw"), (gray, "gray")] {
+            out.push(self.ocr(&v, OcrRequest::block(), &format!("{name}_{vn}"))?.trim().to_string());
+        }
+        Ok(out)
+    }
+
     fn ocr_rect(&mut self, r: PxRect, name: &str) -> PResult<String> {
         let layout = self.layout;
         let img = imgops::crop_v1(self.frame()?, &layout, r);
@@ -510,6 +654,13 @@ impl<'a, P: Platform> CrysReader<'a, P> {
     }
 
     fn fuzzy(&mut self, region: &str, list: List) -> PResult<Option<String>> {
+        if let List::Sub = list {
+            let r = self.rect(region);
+            let texts = self.ocr_rect_variants(r, region)?;
+            let m = best_match(&texts, &self.names.subcrys);
+            self.log(LogLevel::Debug, format!("{region}: ocr {texts:?} -> {m:?}"));
+            return Ok(m);
+        }
         let t = self.ocr_box(region)?;
         let names = match list {
             List::Styles => &self.names.styles,
@@ -613,8 +764,14 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                 y0: cy - SUB_HALF_H * s,
                 y1: cy + SUB_HALF_H * s,
             };
-            let t = self.ocr_rect(r, &format!("panel_sub_{k}"))?;
-            match fuzzy_match(&t, &self.names.subcrys) {
+            let texts = self.ocr_rect_variants(r, &format!("panel_sub_{k}"))?;
+            // the read that matches a sub-stat name best (cut-off texts via the "." rule)
+            let m = best_match(&texts, &self.names.subcrys);
+            self.log(LogLevel::Debug, format!("panel sub {k}: ocr {texts:?} -> {m:?}"));
+            if texts.iter().any(|t| truncation_ambiguous(t, &self.names.subcrys)) {
+                self.log(LogLevel::Debug, format!("{name}: sub-stat {m:?} is cut off and ambiguous, took the highest"));
+            }
+            match m {
                 Some(m) => subs.push(m),
                 None if k == 0 => break, // v1: no first sub-stat -> none rolled
                 None => {}
@@ -685,6 +842,19 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                 eq_idx += 1;
             }
             let _ = purple;
+            let layout = self.layout;
+            let (badge, bh) = in_use_badge(self.frame()?, &layout, px, py);
+            if badge {
+                // equipped on this kioku: read with the slots; clicking it only pops up a toast
+                self.log(LogLevel::Debug, format!("{pos} is In Use (badge {:.2},{:.2},{:.2}), skipped", bh.h / 360.0, bh.s, bh.v));
+                if self.advance_grid(&mut x, &mut y, ncols, &mut break_next)? {
+                    break;
+                }
+                if eq_idx != 0 {
+                    self.click_name("equipped_crys_0_pos")?;
+                }
+                continue;
+            }
             self.click_at(&pos, px, py)?;
             let section = if has_crys_equipped { Section::Bottom } else { Section::Top };
             let mut name = None;
@@ -714,14 +884,8 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                     }
                 }
             }
-            x = (x + 1) % ncols;
-            y = (y + usize::from(x == 0)) % 4;
-            if x == 0 && y == 0 {
-                if break_next {
-                    break;
-                }
-                self.scroll(10, "crys_list_scroll")?;
-                break_next = true;
+            if self.advance_grid(&mut x, &mut y, ncols, &mut break_next)? {
+                break;
             }
             if eq_idx != 0 {
                 // back to the top slot so equips don't get shuffled around forever
@@ -730,6 +894,20 @@ impl<'a, P: Platform> CrysReader<'a, P> {
             self.log(LogLevel::Debug, format!("On {x},{y} found {name:?}"));
         }
         Ok(crys)
+    }
+
+    /// Next grid cell; after the last of 4 rows, page the grid once (v1). True = done.
+    fn advance_grid(&mut self, x: &mut usize, y: &mut usize, ncols: usize, break_next: &mut bool) -> PResult<bool> {
+        *x = (*x + 1) % ncols;
+        *y = (*y + usize::from(*x == 0)) % 4;
+        if *x == 0 && *y == 0 {
+            if *break_next {
+                return Ok(true);
+            }
+            self.scroll(10, "crys_list_scroll")?;
+            *break_next = true;
+        }
+        Ok(false)
     }
 
     fn read_crys_for_kioku(&mut self, kioku: &str) -> PResult<Vec<Option<String>>> {
@@ -888,19 +1066,35 @@ pub fn colour_around(frame: &Frame, layout: &Layout, x: f32, y: f32, icon_scale:
 }
 
 /// Stock grid column centres, left to right.
-///
-/// [MEASURED 2340x1080 vs 1024x576] the grid is left-anchored; wider screens get extra
-/// columns on the right (5 on that phone) up to the divider in front of the right-anchored
-/// detail panel (ref x 977). A column fits if its circle (90 ref px radius) clears the divider.
-pub fn grid_columns(layout: &Layout, regions: &Regions) -> Vec<f32> {
-    let x = |i: u32| regions.tap_point(layout, &format!("crys_nr_{i}_0")).expect("crys grid region").0;
-    let mut cols: Vec<f32> = (0..4).map(x).collect();
-    let step = cols[1] - cols[0];
-    let divider = layout.map_x(977.0, 1.0);
-    while cols.last().unwrap() + step + layout.len(90.0) <= divider {
-        cols.push(cols.last().unwrap() + step);
-    }
-    cols
+/// [MEASURED 2026-11-29, `crys_reader layouts` on a 1080 px tall phone with a 111 px cutout,
+/// 1920..2640 wide, plus the 1024x576 PC] the grid is centred in its area: its middle is
+/// 375 ref px left of the safe area's centre, columns are 180 ref px apart, and one more column
+/// fits per 180 ref px of safe width: n = floor((safe width - 1128) / 180) in ref px.
+/// Measured: 1698 safe -> 3, 1818 -> 3, 1938 -> 4, 1998 -> 4, 2058 -> 5, 2118 -> 5, 2178 -> 5,
+/// 2238 -> 6, 2298 -> 6, 2418 -> 7, PC 1920 -> 4. [UNCERTAIN] the 1128 is only pinned to
+/// 1098..1158 by those widths.
+pub fn grid_columns(layout: &Layout, _regions: &Regions) -> Vec<f32> {
+    let s = layout.scale();
+    let safe_ref = layout.safe_width() / s;
+    let n = (((safe_ref - GRID_MIN_W) / GRID_STEP).floor() as i32).max(1) as usize;
+    let centre = layout.safe_left + layout.safe_width() / 2.0 - GRID_CENTRE_LEFT * s;
+    (0..n).map(|i| centre + (i as f32 - (n as f32 - 1.0) / 2.0) * GRID_STEP * s).collect()
+}
+
+const GRID_STEP: f32 = 180.0;
+const GRID_MIN_W: f32 = 1128.0;
+const GRID_CENTRE_LEFT: f32 = 375.0;
+
+/// "In Use" badge on the top-left corner of a Stock grid cell centred on (x, y).
+/// [MEASURED PC 1024x576, 2026-11-29] red = the selected slot's own crys, blue = a crys in one of
+/// this kioku's other slots. Clicking a blue one pops up "Currently set to another slot." which
+/// blocks taps for a moment (the next cell got skipped); both are read with the equipped slots
+/// anyway, so the scan skips badged cells. Badge mean saturation 0.29 (blue) / 0.52 (red), an
+/// unbadged corner 0.07. Returns (badge, hsv).
+pub fn in_use_badge(frame: &Frame, layout: &Layout, x: f32, y: f32) -> (bool, crate::vision::Hsv) {
+    let r = PxRect { x0: x + layout.len(-76.0), y0: y + layout.len(-80.0), x1: x + layout.len(-24.0), y1: y + layout.len(-64.0) };
+    let hsv = frame.mean_rgb(r).hsv();
+    (hsv.s > 0.2 && hsv.v > 0.45, hsv)
 }
 
 #[derive(Clone, Copy)]

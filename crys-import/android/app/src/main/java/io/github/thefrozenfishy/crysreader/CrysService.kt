@@ -161,9 +161,17 @@ class CrysService : AccessibilityService() {
     private fun bubbleX() = if (prefs().getBoolean("right", false)) screenW() - bubbleSize else 0
     private fun bubbleY() = prefs().getInt("y", dp(64)).coerceIn(0, maxOf(0, screenH() - bubbleSize))
 
-    /** Drag the window by [v]; a touch that doesn't move is a tap. On release the bubble snaps to an edge. */
+    /** Where the panel was dragged to (it opens in the top-left corner until moved). */
+    private var panelX = -1
+    private var panelY = -1
+
+    /**
+     * Drag the window by [v]; a touch that doesn't move is a tap. The bubble ([isBubble]) snaps to
+     * an edge on release and can be dropped on the ✕ target; the panel stays where it's put.
+     * Buttons inside the panel keep their own clicks (only touches on its background drag).
+     */
     @SuppressLint("ClickableViewAccessibility")
-    private fun draggable(v: View, onTap: () -> Unit) {
+    private fun draggable(v: View, isBubble: Boolean, onTap: () -> Unit) {
         var rx = 0f
         var ry = 0f
         var x0 = 0
@@ -183,17 +191,25 @@ class CrysService : AccessibilityService() {
                     val dy = e.rawY - ry
                     if (!dragging && hypot(dx, dy) > dp(8)) {
                         dragging = true
-                        showCloseTarget()
+                        if (isBubble) showCloseTarget()
                     }
                     if (dragging) {
-                        lp.x = (x0 + dx).toInt().coerceIn(0, maxOf(0, screenW() - v.width))
-                        lp.y = (y0 + dy).toInt().coerceIn(0, maxOf(0, screenH() - v.height))
+                        val w = root?.width ?: v.width
+                        val h = root?.height ?: v.height
+                        lp.x = (x0 + dx).toInt().coerceIn(0, maxOf(0, screenW() - w))
+                        lp.y = (y0 + dy).toInt().coerceIn(0, maxOf(0, screenH() - h))
                         root?.let { wm()?.updateViewLayout(it, lp) }
-                        highlightClose(overClose(v))
+                        if (isBubble) highlightClose(overClose(v))
                     }
                 }
-                MotionEvent.ACTION_UP -> if (dragging) drop(v) else onTap()
-                MotionEvent.ACTION_CANCEL -> if (dragging) drop(v)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
+                    dragging && isBubble -> drop(v)
+                    dragging -> {
+                        panelX = lp.x
+                        panelY = lp.y
+                    }
+                    e.actionMasked == MotionEvent.ACTION_UP -> onTap()
+                }
             }
             true
         }
@@ -367,7 +383,8 @@ class CrysService : AccessibilityService() {
             layoutParams = FrameLayout.LayoutParams(bubbleSize, bubbleSize)
             visibility = View.GONE
         }
-        draggable(bubble) { setMinimised(false) }
+        draggable(bubble, isBubble = true) { setMinimised(false) }
+        draggable(panel, isBubble = false) {}
 
         val frame = FrameLayout(this).apply {
             // room for the shadows
@@ -402,8 +419,8 @@ class CrysService : AccessibilityService() {
             lp.x = bubbleX()
             lp.y = bubbleY()
         } else {
-            lp.x = dp(4)
-            lp.y = dp(4)
+            lp.x = if (panelX >= 0) panelX else dp(4)
+            lp.y = if (panelY >= 0) panelY else dp(4)
         }
         root?.let { wm()?.updateViewLayout(it, lp) }
         refreshCount()

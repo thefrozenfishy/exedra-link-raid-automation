@@ -20,9 +20,15 @@ a panel (settings / status / Pause, Stop) and a round bubble (spinner + kioku co
 - PC (`shells/cli/src/gui.rs`): eframe/egui, transparent undecorated always-on-top window. The exe
   is a Windows GUI program (`windows_subsystem = "windows"`); console modes attach to the parent
   terminal or open a console (`main::console`), `--debug` adds a console beside the overlay.
-  Settings and the overlay position live in `crys_reader_settings.json`. The overlay is not in
+  It opens on the game window's top-left corner (or where it was last, if the game isn't open);
+  panel and bubble can both be dragged (`ViewportCommand::StartDrag`; the panel background is a
+  drag handle under its widgets). Settings live in `crys_reader_settings.json`. Links open via
+  `rundll32 url.dll` (eframe is built without its link feature). The overlay is not in
   the captures (PrintWindow), it is made mouse-transparent (`ViewportCommand::MousePassthrough`)
-  around every click/scroll via `Hooks::input`. Pause = `Shell::stopped` waits while paused.
+  around every click/scroll via `Hooks::input`. After every click/scroll the pointer gets a real
+  move event to a spot just outside the game (`window::park_point`), so the game stops hovering
+  the clicked element; the cursor then goes back to where the user had it, unless that was on
+  the game. Pause = `Shell::stopped` waits while paused.
 - Android (`CrysService`, `Look`): accessibility overlay; follows the phone's dark/light mode
   (light = the same look on cream). Dragging the bubble shows a ✕ target at the bottom; dropping
   it there stops a run and removes the overlay until the app shows it again.
@@ -54,7 +60,7 @@ against PC captures of the same kioku:
 | kioku (Details / Skills / Crystalis) | name, tabs, levels, ascension, SET, → arrow | right (`ax = 1`, +309 px) |
 | Stock | header, equipped-slot column, crys grid | left (`ax = 0`) |
 | Stock | detail panel, close X | right |
-| Stock | grid width | wider screens get extra columns on the right (4 on PC, 5 on that phone), see `crys::grid_columns` |
+| Stock | crys grid | centred in its area (middle 375 ref px left of the safe-area centre), columns 180 ref px apart, one more per 180 ref px of safe width: 3 on a 16:9 phone with a cutout, 4 on PC, 5 on 19.5:9, 7 on 22:9 (`crys::grid_columns`, measured with `crys_reader layouts`) |
 
 On a 16:9 PC window the mapping is exactly v1's `client_left + f * client_width` (tested).
 
@@ -67,6 +73,31 @@ description, "Boost Effect", then up to three sub-stat boxes 68 and 130 ref px b
 last crys name (clicked crys) or the first (slot's crys), finds its "Boost Effect" and reads the
 three boxes. It scrolls only if they are below the visible area, and falls back to v1's fixed
 rows if the layout isn't recognised.
+
+### Short sub-stat lines
+
+Windows OCR misreads short lines like "ATK +10" ("ATK +1O", "+ ATK + IO"), and a wrong digit
+used to tie with the other "ATK +N" names. `crys::clean_stat_text` drops the leading bullet and
+fixes look-alike characters in the number after a "+" before matching; an exact name match wins
+outright. Each sub-stat box is read twice (bw and gray variants) and the read with the most
+matched characters wins (`crys::best_match`; first-match let a garbled "Increases by 2-" win
+as "SPD by 2"). With `--debug` the raw texts are logged (`panel sub k: ocr [...] -> ...`).
+
+Long sub-stats are cut off by the game ("…amount by 3. …", "…amount by 2…"): it keeps as many
+characters as fit, then "…". A visible "." after the number means a decimal follows (3.5%); no
+"." means the next character was the wider "%" (2%), because a "." would have fit
+(`crys::match_truncated`). When that still leaves several values (HP recovery 1.2% / 1.5% if the game cuts after "1."),
+the highest is taken, so the result is consistent.
+Empty sub-stat boxes (only the ✦ bullet) are crys with nothing rolled: `[]` is correct.
+
+## "In Use" crys in the grid
+
+Crys equipped on the current kioku carry an "In Use" badge on the top-left of their grid cell:
+red = the selected slot's own crys, blue = one in another slot. Clicking a blue one only pops up
+"Currently set to another slot." and the game ignores taps until it fades, so the next cell got
+skipped. The scan skips every badged cell (`crys::in_use_badge`: mean saturation of the badge
+box > 0.2, measured 0.29 blue / 0.52 red / 0.07 none); those crys are read from the equipped
+slots afterwards anyway.
 
 ## Waiting
 

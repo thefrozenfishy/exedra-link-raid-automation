@@ -8,6 +8,7 @@
 //!   crys_reader [--debug] [--target <window title>] [--sleep <n>]      the overlay (default)
 //!   crys_reader --auto [--filename <name>] [--skip-crys]               no overlay, console only
 //!   crys_reader --phone [--serial <id>] [--safe <l>,<r>] [--notch-px <n>]   read an Android phone over adb
+//!   crys_reader layouts [manual] [width ...]   phone: screenshots + overlays for 16:9 .. 22:9 screens (wm size)
 //!
 //! Troubleshooting:
 //!   crys_reader check-phone                       phone connection, capture, safe area, OCR
@@ -62,7 +63,7 @@ pub struct Args {
     sleep: f32,
 }
 
-const COMMANDS: [&str; 4] = ["check-phone", "screenshot", "overlay", "scroll"];
+const COMMANDS: [&str; 5] = ["check-phone", "screenshot", "overlay", "scroll", "layouts"];
 
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
@@ -114,6 +115,9 @@ fn parse_args() -> Result<Args, String> {
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => a.pos.push(x),
         }
+    }
+    if a.cmd.is_none() && !a.pos.is_empty() {
+        return Err(format!("unknown command {:?}", a.pos[0]));
     }
     Ok(a)
 }
@@ -693,6 +697,121 @@ fn cmd_overlay(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Phone screen shapes to sweep, as landscape width per 1080 px of height (16:9 ... 22:9).
+const LAYOUT_RATIOS: [(&str, f32); 10] = [
+    ("16:9", 16.0 / 9.0),
+    ("17:9", 17.0 / 9.0),
+    ("18:9", 18.0 / 9.0),
+    ("18.5:9", 18.5 / 9.0),
+    ("19:9", 19.0 / 9.0),
+    ("19.5:9", 19.5 / 9.0),
+    ("20:9", 20.0 / 9.0),
+    ("20.5:9", 20.5 / 9.0),
+    ("21:9", 21.0 / 9.0),
+    ("22:9", 22.0 / 9.0),
+];
+
+/// `layouts --phone [width ...]`: resize the phone's screen through common shapes (`wm size`,
+/// the game re-lays itself out), and for each save the screenshot and an overlay of what the
+/// reader would visit (grid columns included) into `layouts/`. Put the game on the Stock screen
+/// (crys grid) first. The phone's own size is restored at the end.
+fn cmd_layouts(a: &Args) -> Result<(), String> {
+    let adb = connect_phone(a)?;
+    let size = adb.shell("wm size")?;
+    // "Physical size: 1080x2340" (portrait)
+    let phys = size
+        .lines()
+        .find_map(|l| l.strip_prefix("Physical size:"))
+        .and_then(|v| {
+            let (w, h) = v.trim().split_once('x')?;
+            Some((w.trim().parse::<u32>().ok()?, h.trim().parse::<u32>().ok()?))
+        })
+        .ok_or_else(|| format!("could not read the screen size from `wm size`: {size}"))?;
+    let short = phys.0.min(phys.1);
+    // "manual": wait for Enter after each resize (the user re-opens the screen themselves)
+    let manual = a.pos.iter().any(|p| p == "manual");
+    let pos: Vec<&String> = a.pos.iter().filter(|p| *p != "manual").collect();
+    let widths: Vec<(String, u32)> = if pos.is_empty() {
+        LAYOUT_RATIOS.iter().map(|(n, r)| (n.to_string(), ((short as f32 * r) / 4.0).round() as u32 * 4)).collect()
+    } else {
+        pos.iter().filter_map(|w| w.parse::<u32>().ok()).map(|w| (format!("{w}px"), w)).collect()
+    };
+    std::fs::create_dir_all("layouts").map_err(|e| e.to_string())?;
+    let regs = regions(a)?;
+    let mut summary = String::new();
+    let stop = Arc::new(AtomicBool::new(false));
+    install_stop(&stop);
+    println!("Phone is {}x{}. Sweeping {} shapes; the screen will resize a few times.", phys.0, phys.1, widths.len());
+    // keep the screen on while plugged in (a sleeping phone captured the lock screen)
+    let _ = adb.shell("svc power stayon usb; input keyevent KEYCODE_WAKEUP");
+    let mut result = Ok(());
+    for (name, w) in &widths {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if let Err(e) = adb.shell(&format!("wm size {short}x{w}")) {
+            result = Err(e);
+            break;
+        }
+        // the game lays the grid out when the Stock screen opens: leave it and open it again
+        std::thread::sleep(Duration::from_secs(3));
+        if manual {
+            print!("{name} ({short}x{w}): restart the game, open the Stock screen, then press Enter here... ");
+            let _ = std::io::stdout().flush();
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+        } else if let Err(e) = reopen_stock(a, &adb, &regs) {
+            result = Err(e);
+            break;
+        }
+        let f = match adb.screencap() {
+            Ok(f) => f,
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+        };
+        if f.height > f.width {
+            println!("{name:>7}  the phone shows a portrait screen (asleep or the game closed?), skipped");
+            continue;
+        }
+        let layout = phone_layout(a, &f, Some(&adb));
+        let cols = crys::grid_columns(&layout, &regs).len();
+        let tag = format!("{}x{}_safe{}", f.width, f.height, layout.safe_left.round() as i32);
+        let raw = format!("layouts/{tag}.png");
+        if let Ok(img) = image::RgbaImage::from_raw(f.width, f.height, f.rgba.clone()).ok_or(()) {
+            let _ = img.save(&raw);
+        }
+        let _ = draw_overlay(&f, &layout, &regs).save(format!("layouts/{tag}_overlay.png"));
+        let line = format!("{name:>7}  {tag:<22} predicted {cols} grid columns");
+        println!("{line}");
+        summary.push_str(&line);
+        summary.push('\n');
+    }
+    let _ = adb.shell("wm size reset; svc power stayon false");
+    println!("Screen size restored (if it isn't: adb shell wm size reset).");
+    std::fs::write("layouts/summary.txt", &summary).map_err(|e| e.to_string())?;
+    println!("Saved to layouts/. In each *_overlay.png the grid markers should sit on every crys column");
+    println!("of the first row, and on nothing else.");
+    result
+}
+
+/// Back from the Stock screen to the kioku screen and into Stock again (SET), with tap positions
+/// for the screen as it is now.
+fn reopen_stock(a: &Args, adb: &Adb, regs: &Regions) -> Result<(), String> {
+    let tap = |name: &str| -> Result<(), String> {
+        let f = adb.screencap()?;
+        let l = phone_layout(a, &f, Some(adb));
+        let (x, y) = regs.tap_point(&l, name).map_err(|e| format!("unknown region {}", e.0))?;
+        adb.tap(x, y)
+    };
+    tap("crys_return_button")?;
+    std::thread::sleep(Duration::from_secs(3));
+    tap("crys_set_button")?;
+    std::thread::sleep(Duration::from_secs(4));
+    Ok(())
+}
+
 fn cmd_scroll(a: &Args) -> Result<(), String> {
     let adb = connect_phone(a)?;
     let notches: i32 = a.pos.first().and_then(|s| s.parse().ok()).ok_or("scroll <notches> [region]")?;
@@ -748,6 +867,7 @@ fn main() {
         Some("screenshot") => cmd_screenshot(&a),
         Some("overlay") => cmd_overlay(&a),
         Some("scroll") => cmd_scroll(&a),
+        Some("layouts") => cmd_layouts(&a),
         _ => {
             println!("{}", usage());
             Ok(())
