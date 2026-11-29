@@ -100,6 +100,12 @@ characters as fit, then "…". A visible "." after the number means a decimal fo
 the highest is taken, so the result is consistent.
 Empty sub-stat boxes (only the ✦ bullet) are crys with nothing rolled: `[]` is correct.
 
+## Ascension
+
+Lit ascension icons are bright gold (mean v 0.96), unlit ones dark gray (v 0.20, saturation ~0,
+so their hue is noise). v1 counted every icon that wasn't "purple", which read A0 as A5 when the
+blurred art behind the panel was light; `crys::ascension_lit` uses brightness (v > 0.5).
+
 ## "In Use" crys in the grid
 
 Crys equipped on the current kioku carry an "In Use" badge on the top-left of their grid cell:

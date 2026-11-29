@@ -26,6 +26,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -160,7 +161,32 @@ class CrysService : AccessibilityService() {
 
     /** Bubble position: left or right edge, and y. */
     private fun bubbleX() = if (prefs().getBoolean("right", false)) screenW() - bubbleSize else 0
-    private fun bubbleY() = prefs().getInt("y", dp(64)).coerceIn(0, maxOf(0, screenH() - bubbleSize))
+    private fun bubbleY() = freeY(prefs().getInt("y", dp(64)), prefs().getBoolean("right", false))
+
+    /**
+     * Bands of the screen height (fractions) the bubble must not cover, per edge: on the left the
+     * Stock screen's three equipped-crys slots (y 0.35 / 0.48 / 0.61, regions_crys.toml, plus their
+     * size), on the right the back button (y 0.05) and the kioku screen's SET button (y 0.43).
+     * A bubble there would be in the screenshots the reader checks and in the way of its taps.
+     */
+    private val avoidLeft = listOf(0.26f to 0.70f)
+    private val avoidRight = listOf(0.0f to 0.11f, 0.36f to 0.50f)
+
+    /** The nearest y to [y] where the bubble covers none of its edge's bands. */
+    private fun freeY(y: Int, right: Boolean): Int {
+        val h = screenH()
+        val size = bubbleSize
+        val gap = dp(6)
+        val bands = (if (right) avoidRight else avoidLeft).map { (a, b) -> (a * h).toInt() to (b * h).toInt() }
+        fun hits(t: Int) = bands.any { (a, b) -> t < b && t + size > a }
+        val yy = y.coerceIn(0, maxOf(0, h - size))
+        if (!hits(yy)) return yy
+        return bands
+            .flatMap { (a, b) -> listOf(a - size - gap, b + gap) }
+            .map { it.coerceIn(0, maxOf(0, h - size)) }
+            .filter { !hits(it) }
+            .minByOrNull { abs(it - yy) } ?: yy
+    }
 
     /** Where the panel was dragged to (it opens in the top-left corner until moved). */
     private var panelX = -1
@@ -316,15 +342,21 @@ class CrysService : AccessibilityService() {
         root = null
     }
 
+    /** To the nearest side edge, and up/down out of the bands the reader needs ([freeY]). */
     private fun snap(v: View) {
         val right = lp.x + v.width / 2 > screenW() / 2
-        prefs().edit().putBoolean("right", right).putInt("y", lp.y).apply()
-        val target = if (right) screenW() - v.width else 0
-        ValueAnimator.ofInt(lp.x, target).apply {
-            duration = 180
+        val x0 = lp.x
+        val y0 = lp.y
+        val tx = if (right) screenW() - v.width else 0
+        val ty = freeY(lp.y, right)
+        prefs().edit().putBoolean("right", right).putInt("y", ty).apply()
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200
             interpolator = DecelerateInterpolator()
             addUpdateListener {
-                lp.x = it.animatedValue as Int
+                val t = it.animatedValue as Float
+                lp.x = (x0 + (tx - x0) * t).toInt()
+                lp.y = (y0 + (ty - y0) * t).toInt()
                 root?.let { r -> wm()?.updateViewLayout(r, lp) }
             }
             start()

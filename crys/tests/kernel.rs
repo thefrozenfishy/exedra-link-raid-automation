@@ -134,10 +134,25 @@ fn crys_ascension_reads_the_same_on_pc_and_phone() {
         let lit: Vec<bool> = (0..5)
             .map(|i| {
                 let (x, y) = r.tap_point(&l, &format!("ascension_nr_{i}")).unwrap();
-                !colour_around(&f, &l, x, y, 0.2).0
+                crys_kernel::crys::ascension_lit(&f, &l, x, y).0
             })
             .collect();
         assert_eq!(lit, vec![true, false, false, false, false], "{path}");
+    }
+    // phone captures, light art behind the panel: A0 (read as A5 by the old "not purple" test), A2
+    let l = Layout::new(2340, 1080, Platform::Mobile).with_safe_area(111.0, 111.0);
+    for (path, want) in [
+        ("tests/assets/crys_details_a0_phone_2340x1080.png", [false, false, false, false, false]),
+        ("tests/assets/crys_details_a2_phone_2340x1080.png", [true, true, false, false, false]),
+    ] {
+        let f = load(path);
+        let lit: Vec<bool> = (0..5)
+            .map(|i| {
+                let (x, y) = r.tap_point(&l, &format!("ascension_nr_{i}")).unwrap();
+                crys_kernel::crys::ascension_lit(&f, &l, x, y).0
+            })
+            .collect();
+        assert_eq!(lit, want, "{path}");
     }
 }
 

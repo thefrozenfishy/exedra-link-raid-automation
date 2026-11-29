@@ -678,6 +678,16 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         Ok((purple, muted))
     }
 
+    /// Ascension icon `i` lit? See [`ascension_lit`].
+    fn ascension_lit(&mut self, i: usize) -> PResult<bool> {
+        let name = format!("ascension_nr_{i}");
+        let (x, y) = self.point(&name);
+        let layout = self.layout;
+        let (lit, hsv) = ascension_lit(self.frame()?, &layout, x, y);
+        self.log(LogLevel::Debug, format!("{name} hsv {:.0},{:.2},{:.2} -> lit={lit}", hsv.h, hsv.s, hsv.v));
+        Ok(lit)
+    }
+
     fn fuzzy(&mut self, region: &str, list: List) -> PResult<Option<String>> {
         if let List::Sub = list {
             let r = self.rect(region);
@@ -1044,7 +1054,7 @@ impl<'a, P: Platform> CrysReader<'a, P> {
                 let magic_level = self.ocr_level("magic_level")?;
                 let mut ascension = 0;
                 for i in 0..5 {
-                    if !self.colour_around(&format!("ascension_nr_{i}"), 0.2)?.0 {
+                    if self.ascension_lit(i)? {
                         ascension += 1;
                     }
                 }
@@ -1109,6 +1119,15 @@ pub fn grid_columns(layout: &Layout, _regions: &Regions) -> Vec<f32> {
 const GRID_STEP: f32 = 180.0;
 const GRID_MIN_W: f32 = 1128.0;
 const GRID_CENTRE_LEFT: f32 = 375.0;
+
+/// Is the ascension icon at (x, y) lit? [MEASURED 2026-11-29] lit icons are bright gold (mean
+/// v 0.96, s 0.38), unlit ones dark gray (v 0.20, s ~0) whose hue is noise: v1's "not purple"
+/// test counted all five unlit icons as lit when the art behind the panel was lighter (A0 read
+/// as A5). Brightness alone separates them.
+pub fn ascension_lit(frame: &Frame, layout: &Layout, x: f32, y: f32) -> (bool, crate::vision::Hsv) {
+    let (_, _, hsv) = colour_around(frame, layout, x, y, 0.2);
+    (hsv.v > 0.5, hsv)
+}
 
 /// "In Use" badge on the top-left corner of a Stock grid cell centred on (x, y).
 /// [MEASURED PC 1024x576, 2026-11-29] red = the selected slot's own crys, blue = a crys in one of
