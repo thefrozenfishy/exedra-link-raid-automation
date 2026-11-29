@@ -34,6 +34,27 @@ object Store {
         0
     }
 
+    /**
+     * "Send to Toolbox": the Toolbox's character-crys page with the reading packed into the link
+     * (`?crys=<base64url(raw deflate(json))>` after the `#`, which never reaches a server). Same
+     * format as the kernel's `crys::toolbox_link`; the Toolbox imports it with its usual dialog.
+     */
+    fun toolboxLink(f: File): String {
+        val data = f.readBytes()
+        val d = java.util.zip.Deflater(9, true)
+        d.setInput(data)
+        d.finish()
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16384)
+        while (!d.finished()) out.write(buf, 0, d.deflate(buf))
+        d.end()
+        val packed = android.util.Base64.encodeToString(
+            out.toByteArray(),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP,
+        )
+        return "https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys?crys=$packed"
+    }
+
     /** Kioku names in a result file, alphabetical. */
     fun kioku(f: File): List<String> = try {
         JSONObject(f.readText()).keys().asSequence().toList().sortedBy { it.lowercase() }

@@ -185,10 +185,17 @@ class MainActivity : Activity() {
             if (files.isEmpty()) {
                 para("No results yet.", p.muted)
             } else {
-                para("Import a file in the Exedra Toolbox (character-crys page). Share it to yourself, or save it to Downloads and pick it in the browser.", p.muted, 13f)
+                para("Send to Toolbox opens the Exedra Toolbox in your browser with the reading already in it; it shows what changed before saving anything.", p.muted, 13f)
                 for (f in files.reversed()) {
                     addView(Look.text(this@MainActivity, p, "${f.name}  ·  ${Store.kiokuCount(f)} kioku", 15f, p.text, bold = true)
                         .apply { setPadding(0, dp(12), 0, 0) })
+                    action("Send to Toolbox", accent = true) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.toolboxLink(f))))
+                        } catch (e: Exception) {
+                            Toast.makeText(this@MainActivity, "No browser found", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     buttonRow(
                         "Share" to { Store.share(this@MainActivity, f) },
                         "Save to Downloads" to {
@@ -197,9 +204,6 @@ class MainActivity : Activity() {
                         },
                         "Remove kioku…" to { removeKiokuDialog(f) },
                     )
-                }
-                action("Open the Exedra Toolbox") {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys")))
                 }
             }
         }

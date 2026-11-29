@@ -25,8 +25,9 @@ Needs Windows 10 or 11, nothing else to install.
    and the speed, then press **Start**.
 3. The panel shrinks to a round bubble showing how many kioku it has read. Drag it anywhere
    (it doesn't get in the reader's way); click it for Pause / Stop. **Ctrl+Shift+Q** also stops.
-4. When it's done, **Open folder** shows the `my_crys*.json` file; import it on the
-   [Exedra Toolbox's character-crys page](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys).
+4. When it's done, press **Send to Toolbox**: the Toolbox opens in your browser with the reading
+   in it and shows what changed; confirm there. (**Open folder** shows the `my_crys*.json` file,
+   which you can still import by hand.)
 
 - To redo some kioku: pick "Continue" on that file, **Remove kioku…**, tick them, then Start.
 - "No English OCR language installed" (non-English Windows): Settings > Time & language >
@@ -53,9 +54,9 @@ Needs Android 11 or newer. The app reads the game on the phone itself, no PC nee
    along the edge if it's in your way (keep it at the left or right edge), tap it to get
    Pause / Stop back. The panel can be dragged too. To close it, drag the bubble onto the **✕** at the bottom of the screen
    ("Open the game" in the app brings it back).
-5. When it's done, press **Share** on the panel, or in the app use **Share** / **Save to Downloads**,
-   and import the file on the
-   [Exedra Toolbox's character-crys page](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys).
+5. When it's done, press **Open app** on the panel (it closes the overlay), then **Send to Toolbox**
+   under the file: the Toolbox opens in your browser with the reading in it and shows what changed.
+   (**Share** / **Save to Downloads** give you the file itself.)
 
 - To redo some kioku: in the app, **Remove kioku…** under the file, tick them, and press Start
   again; it only reads the ones that are missing.

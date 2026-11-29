@@ -409,6 +409,9 @@ impl App {
     fn remove_ui(&mut self, ui: &mut egui::Ui, file: &Path) {
         match &mut self.remove {
             None => {
+                if small_button(ui, "Send this file to the Toolbox").clicked() {
+                    send_to_toolbox(file);
+                }
                 if small_button(ui, "Remove kioku (to read them again)…").clicked() {
                     let mut names: Vec<String> = crate::load_result_file(file).keys().cloned().collect();
                     names.sort_by_key(|n| n.to_lowercase());
@@ -480,16 +483,16 @@ impl App {
     fn done_ui(&mut self, ui: &mut egui::Ui, ok: bool, msg: &str) {
         ui.label(RichText::new(msg).color(if ok { SUCCESS } else { DANGER }));
         if ok {
-            ui.label(RichText::new("Import the file on the Exedra Toolbox's character-crys page.").color(MUTED).size(12.0));
+            ui.label(RichText::new("Send to Toolbox opens the Toolbox with this reading; it shows what changed before saving anything.").color(MUTED).size(12.0));
         }
         ui.horizontal(|ui| {
-            if let Some(f) = &self.file {
-                if f.exists() && accent_button(ui, "Open folder").clicked() {
-                    open_folder(f);
+            if let Some(f) = self.file.clone() {
+                if f.exists() && accent_button(ui, "Send to Toolbox").on_hover_text("Opens the Toolbox with this reading, ready to import").clicked() {
+                    send_to_toolbox(&f);
                 }
-            }
-            if small_button(ui, "Toolbox").clicked() {
-                open_link("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys");
+                if f.exists() && small_button(ui, "Open folder").clicked() {
+                    open_folder(&f);
+                }
             }
             if small_button(ui, "OK").clicked() {
                 *self.shared.run.lock().unwrap() = Run::Idle;
@@ -541,6 +544,22 @@ fn game_origin(target: &str) -> Option<(f32, f32)> {
     {
         let _ = target;
         None
+    }
+}
+
+/// "Send to Toolbox": open the Toolbox with the reading packed into the link
+/// (`crys::toolbox_link`). The link can be ~50 KB, too long for a command line, so a tiny local
+/// page that forwards to it is opened instead.
+fn send_to_toolbox(f: &Path) {
+    let Ok(json) = std::fs::read_to_string(f) else { return };
+    let link = crys::toolbox_link(&json);
+    let page = std::env::temp_dir().join("crys_reader_send_to_toolbox.html");
+    let html = format!(
+        "<!doctype html><meta charset=\"utf-8\"><title>Crys Reader</title>\
+         <script>location.replace(\"{link}\")</script><a href=\"{link}\">Open the Exedra Toolbox</a>"
+    );
+    if std::fs::write(&page, html).is_ok() {
+        open_link(&page.display().to_string());
     }
 }
 

@@ -22,8 +22,9 @@
    The open panel can be dragged by its background as well (it stays where you put it).
    To close it, drag the bubble onto the **✕** that appears at the bottom (stops a run too);
    "Open the game" or "Show the panel" in the app brings it back.
-5. When it's done: **Share** on the panel, or in the app **Share** / **Save to Downloads**, then
-   import the file on the Exedra Toolbox's character-crys page.
+5. When it's done: **Open app** on the panel (closes the overlay), then **Send to Toolbox** under the
+   file (the Toolbox opens with the reading and shows its import dialog). **Share** / **Save to
+   Downloads** still give the file itself.
 6. To redo some kioku: in the app, **Remove kioku…** under the file, tick them, then Start again;
    the run continues that file and only reads the ones that are missing.
 

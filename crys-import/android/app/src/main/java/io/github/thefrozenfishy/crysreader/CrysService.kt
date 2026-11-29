@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.os.Handler
@@ -55,7 +56,7 @@ class CrysService : AccessibilityService() {
     private lateinit var spinner: ProgressBar
     private lateinit var primary: Button
     private lateinit var stop: Button
-    private lateinit var share: Button
+    private lateinit var openApp: Button
     private lateinit var lp: WindowManager.LayoutParams
     private lateinit var p: Palette
     private var closeTarget: FrameLayout? = null
@@ -290,6 +291,15 @@ class CrysService : AccessibilityService() {
         }
     }
 
+    /** Back to the Crys Reader app (results, sharing, settings); the overlay closes. */
+    private fun openApp() {
+        hideOverlay()
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+        )
+    }
+
     /** Dropped on ✕: stop a run and remove the overlay until the app shows it again. */
     private fun closeOverlay() {
         if (worker != null) {
@@ -339,13 +349,13 @@ class CrysService : AccessibilityService() {
             Native.stop()
             status.text = "Stopping after this step..."
         }
-        share = button("Share") { lastFile?.let { Store.share(this, it) } }
+        openApp = button("Open app") { openApp() }
         val minimise = button("—") { setMinimised(true) }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(primary)
             addView(stop)
-            addView(share)
+            addView(openApp)
             addView(minimise)
         }
         panel = LinearLayout(this).apply {
@@ -448,19 +458,19 @@ class CrysService : AccessibilityService() {
                 status.text = text ?: "Open a kioku's Crystalis tab, then Start"
                 primary.text = "Start"
                 stop.visibility = View.GONE
-                share.visibility = View.GONE
+                openApp.visibility = View.VISIBLE
             }
             State.RUNNING -> {
                 status.text = text ?: "Starting..."
                 primary.text = if (paused) "Resume" else "Pause"
                 stop.visibility = View.VISIBLE
-                share.visibility = View.GONE
+                openApp.visibility = View.GONE
             }
             State.DONE -> {
                 status.text = text ?: "Done"
                 primary.text = "OK"
                 stop.visibility = View.GONE
-                share.visibility = if (lastFile?.exists() == true) View.VISIBLE else View.GONE
+                openApp.visibility = View.VISIBLE
             }
         }
         refreshCount()

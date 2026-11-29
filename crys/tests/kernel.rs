@@ -401,3 +401,16 @@ fn crys_grid_columns_match_measured_phone_shapes() {
     assert_eq!(pc.len(), 4);
     assert!((pc[0] - 0.163 * 1920.0).abs() <= 4.0, "PC first column {}", pc[0]);
 }
+
+#[test]
+fn toolbox_link_packs_the_reading() {
+    use crys_kernel::crys::{base64url, toolbox_link};
+    assert_eq!(base64url(b"f"), "Zg");
+    assert_eq!(base64url(b"fo"), "Zm8");
+    assert_eq!(base64url(b"foo"), "Zm9v");
+    assert_eq!(base64url(&[0xfb, 0xff]), "-_8");
+    let json = r#"{"Madoka":{"Swift Grace++":["ATK +10"]}}"#;
+    let link = toolbox_link(json);
+    assert!(link.starts_with("https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys?crys="), "{link}");
+    std::fs::write(std::env::temp_dir().join("crys_link.txt"), &link).unwrap();
+}

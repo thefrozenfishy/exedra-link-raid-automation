@@ -17,6 +17,31 @@ use std::collections::BTreeSet;
 
 const BUNDLED_NAMES: &str = include_str!("../data/names.json");
 
+/// The Exedra Toolbox page that imports a reading.
+pub const TOOLBOX_CRYS_URL: &str = "https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys";
+
+/// "Send to Toolbox": the character-crys page with the reading packed into the link, as
+/// `?crys=<base64url(raw deflate(json))>` after the `#` (that part never reaches a server). The
+/// Toolbox's CrysDataImport unpacks it into its usual import dialog. Android builds the same
+/// link in Kotlin (`Store.toolboxLink`).
+pub fn toolbox_link(json: &str) -> String {
+    let packed = miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9);
+    format!("{TOOLBOX_CRYS_URL}?crys={}", base64url(&packed))
+}
+
+/// Base64 with the URL alphabet (`-`, `_`), no padding.
+pub fn base64url(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 3);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..c.len() + 1 {
+            out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
+        }
+    }
+    out
+}
+
 pub const STYLE_URL: &str =
     "https://raw.githubusercontent.com/thefrozenfishy/exedra-dmg-calc/refs/heads/main/src/assets/base_data/getStyleMstList.json";
 pub const ABILITY_URL: &str =

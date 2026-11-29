@@ -44,6 +44,16 @@ Numbers never use OCR: `kernel/src/digits.rs` matches each glyph against templat
 game's digit font (embedded). Names are fuzzy-matched against the kioku / crys / sub-stat lists,
 downloaded from exedra-dmg-calc at start with a bundled copy as fallback (`kernel/data/names.json`).
 
+## Send to Toolbox
+
+The reading goes to the Exedra Toolbox inside the link: `#/character-crys?crys=` +
+base64url(raw deflate(json)) (`crys::toolbox_link`; Android `Store.toolboxLink`, same format).
+The part after `#` stays in the browser. A big account (130 kioku x 20 crys) is ~350 KB of JSON,
+~46 KB of link. The Toolbox's `CrysDataImport.vue` unpacks it on load (`utils/crysLink.ts`,
+`DecompressionStream('deflate-raw')`), removes it from the address bar and shows the same import
+dialog as a file. On Windows the link is too long for a command line, so the exe opens a small
+local page (`%TEMP%\crys_reader_send_to_toolbox.html`) that forwards to it.
+
 ## Screen layout
 
 Region coordinates are the v1 tool's fractions of a 16:9 client. The game places UI with Unity
