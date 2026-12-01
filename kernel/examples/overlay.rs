@@ -1,14 +1,13 @@
 //! Draw every region onto a screenshot to eyeball the layout mapping.
 //! cargo run --example overlay -- <image> <pc|mobile> <safe_left> <safe_right> <out.png>
 use lra_kernel::layout::{Layout, Platform};
-use lra_kernel::regions::Regions;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut img = image::open(&a[1]).unwrap().to_rgba8();
     let os = if a[2] == "pc" { Platform::Pc } else { Platform::Mobile };
     let l = Layout::new(img.width(), img.height(), os).with_safe_area(a[3].parse().unwrap(), a[4].parse().unwrap());
-    let r = Regions::builtin();
+    let r = lra_kernel::regions::builtin();
     let only: Option<Vec<String>> = a.get(6).map(|s| s.split(',').map(String::from).collect());
     for name in r.names() {
         if let Some(o) = &only { if !o.iter().any(|n| n == name) { continue; } }

@@ -155,7 +155,9 @@ impl Layout {
     }
 }
 
-/// One finger drag on a phone, top to bottom or the reverse.
+/// One finger drag on a phone, top to bottom or the reverse. The Android shell either just drags
+/// (link raid lists: a tap at the end could hit a Join button) or drags and then holds the finger
+/// still at the end point (crys reader: the list stops instead of coasting, with no tap).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swipe {
     pub x: f32,
@@ -185,6 +187,37 @@ pub fn list_swipes(layout: &Layout, x: f32, y: f32, notches: i32, to_end: bool, 
         let (y0, y1) = if notches > 0 { (y_hi, y_lo) } else { (y_lo, y_hi) };
         out.push(Swipe { x, y0, y1 });
         left -= d;
+    }
+    out
+}
+
+/// The crys reader's wheel scroll as phone swipes (Stock grid, detail panel). [MEASURED on
+/// SM-S942B, 2026-11-28]
+///
+/// `(x, y)` is v1's wheel point: the very top of the list, level with the kioku screen's tab
+/// bar. Swipes starting on the tabs or below the list (the Stock screen's Save button row starts
+/// at ~0.86 h) are ignored by the game, so every swipe stays between 6 % of the height below the
+/// wheel point and 0.84 h. Positive notches = wheel down = finger moves up.
+/// `to_end`: only the top/bottom matters, so one swipe over the whole band; the caller checks the
+/// screen and asks again if needed. Otherwise the distance is `notches * notch_ref_px` (scaled),
+/// split into swipes of at most 0.35 h.
+pub fn phone_swipes(layout: &Layout, x: f32, y: f32, notches: i32, to_end: bool, notch_ref_px: f32) -> Vec<Swipe> {
+    let h = layout.height as f32;
+    let top = y + 0.06 * h;
+    let bottom = 0.84 * h;
+    let band = (bottom - top).max(20.0);
+    let (mut remaining, max_step) = if to_end {
+        (-(notches.signum() as f32) * band, band)
+    } else {
+        (-(notches as f32) * layout.len(notch_ref_px), (0.35 * h).min(band))
+    };
+    let mut out = vec![];
+    while remaining.abs() > 1.0 && out.len() < 20 {
+        let d = remaining.clamp(-max_step, max_step);
+        // finger down (d > 0): start at the top; finger up: end at the top
+        let (y0, y1) = if d > 0.0 { (top, top + d) } else { (top - d, top) };
+        out.push(Swipe { x, y0, y1 });
+        remaining -= d;
     }
     out
 }

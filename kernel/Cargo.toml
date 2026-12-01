@@ -2,7 +2,7 @@
 name = "lra-kernel"
 version = "0.1.0"
 edition = "2021"
-description = "Shared kernel for the Exedra link raid automation: layout, regions, settings, vision and bot logic. Platform shells (Windows exe, Android apk) provide capture, input and OCR."
+description = "Link raid bot kernel: settings, regions, colour rules and bot logic on top of exedra-core. Platform shells (Windows exe, Android apk) provide capture, input and OCR."
 license = "MIT"
 
 [lib]
@@ -10,6 +10,7 @@ license = "MIT"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+exedra-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["kernel", "shells/cli", "shells/android/rust"]
+members = ["core", "kernel", "shells/cli", "shells/android/rust"]
 
 [profile.release]
 opt-level = 3

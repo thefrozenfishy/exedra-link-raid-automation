@@ -1,0 +1,12 @@
+[package]
+name = "exedra-core"
+version = "0.1.0"
+edition = "2021"
+description = "What the link raid bot and the crys reader share: screen layout (Unity safe-area anchors), named regions, frames and colours, image ops, digit templates and the platform interface the shells implement."
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+image = { version = "0.25", default-features = false, features = ["png"] }
+imageproc = { version = "0.25", default-features = false }

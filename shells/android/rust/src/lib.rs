@@ -24,7 +24,6 @@ use lra_kernel::layout::{list_swipes, Layout, Platform as Os, PxRect};
 use lra_kernel::names::parse_name_list;
 use lra_kernel::platform::{Action, LogLevel, OcrRequest, PResult, Platform, PlatformError, TextLine};
 use lra_kernel::raid::{self, Lists, RaidBot};
-use lra_kernel::regions::Regions;
 use lra_kernel::settings::{complete_legacy_ini, Settings};
 use lra_kernel::vision::Frame;
 use serde_json::{json, Value};
@@ -328,7 +327,7 @@ fn run_inner(env: JNIEnv, bridge: JObject, ini: &str, friends: &str, hates: &str
             None => shell.log(LogLevel::Error, "Failed to fetch community members list."),
         }
     }
-    let mut bot = match RaidBot::new(&mut shell, Regions::builtin(), settings, lists, schedule, version) {
+    let mut bot = match RaidBot::new(&mut shell, lra_kernel::regions::builtin(), settings, lists, schedule, version) {
         Ok(b) => b,
         Err(e) => return json!({"ok": false, "error": e.to_string()}),
     };

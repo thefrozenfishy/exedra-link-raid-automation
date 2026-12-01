@@ -6,7 +6,6 @@
 use lra_kernel::layout::{Layout, Platform as Os};
 use lra_kernel::platform::{Action, LogLevel, OcrRequest, PResult, Platform};
 use lra_kernel::raid::{state_name, Lists, RaidBot};
-use lra_kernel::regions::Regions;
 use lra_kernel::settings::Settings;
 use lra_kernel::vision::Frame;
 use std::process::Command;
@@ -65,7 +64,7 @@ fn main() {
     let (w, h) = img.dimensions();
     let layout = Layout::new(w, h, if phone { Os::Mobile } else { Os::Pc }).with_safe_area(safe, safe);
     let mut p = Shot { frame: Frame::new(w, h, img.into_raw()), layout };
-    let mut bot = RaidBot::new(&mut p, Regions::builtin(), Settings::default(), Lists::default(), vec![], "test").unwrap();
+    let mut bot = RaidBot::new(&mut p, lra_kernel::regions::builtin(), Settings::default(), Lists::default(), vec![], "test").unwrap();
     let s = bot.current_state().unwrap();
     println!("=> {}", state_name(s));
 }

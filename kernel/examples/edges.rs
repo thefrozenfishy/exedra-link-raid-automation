@@ -1,10 +1,9 @@
 //! Which heights along the left/right screen edges no region touches (where the Android bubble may sit).
 use lra_kernel::layout::{Layout, Platform};
-use lra_kernel::regions::Regions;
 fn main() {
     for (w, h, inset) in [(2340u32, 1080u32, 110.0f32), (1920, 1080, 0.0), (2400, 1080, 0.0), (2960, 1440, 140.0)] {
         let l = Layout::new(w, h, Platform::Mobile).with_safe_area(inset, inset);
-        let r = Regions::builtin();
+        let r = lra_kernel::regions::builtin();
         let band = 170.0 * h as f32 / 1080.0; // bubble 50dp ~ 150 px at 1080p + margin
         let mut used_l = vec![false; 100];
         let mut used_r = vec![false; 100];

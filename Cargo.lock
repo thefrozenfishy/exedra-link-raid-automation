@@ -591,6 +591,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "exedra-core"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "imageproc",
+ "serde",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1155,6 +1165,7 @@ dependencies = [
 name = "lra-kernel"
 version = "0.1.0"
 dependencies = [
+ "exedra-core",
  "image",
  "imageproc",
  "serde",

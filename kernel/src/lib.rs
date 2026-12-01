@@ -1,18 +1,14 @@
 //! Exedra link raid automation kernel.
 //!
-//! Everything that decides *what* to do lives here, meant to be shared by a Windows exe and an
-//! Android app: screen layout (Unity safe-area anchors), named regions, settings, colour rules,
-//! name matching, digit templates and the bot loop ([`raid`]). Its sibling is the crys reader's
-//! kernel (exedra-crys-reader/kernel), which has the same layout model and a working Android app.
-//! The shells only capture frames, run OCR, and perform taps/scrolls via [`platform::Platform`].
+//! Everything the link raid bot decides lives here, shared by the Windows exe and the Android app:
+//! settings, its regions and colour rules, name matching and the bot loop ([`raid`]). Screen
+//! layout, frames, image ops, digits and the platform interface come from `exedra-core` (re-exported
+//! below under their old paths), which the crys reader (`crys/`) uses too. The shells only capture
+//! frames, run OCR, and perform taps/scrolls via [`platform::Platform`].
 
-mod digit_templates;
-pub mod digits;
+pub use exedra_core::{digits, imgops, layout, platform};
 pub mod form;
-pub mod imgops;
-pub mod layout;
 pub mod names;
-pub mod platform;
 pub mod raid;
 pub mod regions;
 pub mod settings;

@@ -439,7 +439,7 @@ fn backend(a: &Args, title: &str) -> Result<(Backend, Layout), String> {
 }
 
 fn regions(a: &Args) -> Result<Regions, String> {
-    let mut r = Regions::builtin();
+    let mut r = lra_kernel::regions::builtin();
     if let Some(p) = &a.regions_override {
         let src = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let n = r.apply_overrides(&src).map_err(|e| format!("{}: {e}", p.display()))?;
