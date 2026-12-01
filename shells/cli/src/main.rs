@@ -7,7 +7,8 @@
 //! a bubble on top of the game, click the bubble to get back. Same hotkeys as before:
 //!   Ctrl+Shift+Q stop, Ctrl+Shift+E pause / resume, Ctrl+Shift+P debug screenshot.
 //!
-//!   link_raid_automation                                        the app (default)
+//!   link_raid_automation                                        the app (default; opens in the tool
+//!                                                                 used last: link raid or crys reader)
 //!   link_raid_automation --console [--debug] [--settings <ini>]   run the bot without the app
 //!   link_raid_automation --phone [--serial <id>] [--safe <l>,<r>] [--notch-px <n>]   on a phone over adb
 //!
@@ -18,8 +19,13 @@
 //!   link_raid_automation check-phone                            phone connection, capture, safe area
 //!   link_raid_automation ocr <region> --image f [--phone --safe N]   how OCR reads one region, in a few variants
 //!   --regions <override.toml>   move regions without rebuilding
+//!
+//! The crys reader (the old crys_reader.exe) has its own command line after `crys`:
+//!   link_raid_automation crys --help
 
 mod adb;
+mod app;
+mod crys_reader;
 mod gui;
 #[cfg(windows)]
 mod window;
@@ -68,6 +74,10 @@ pub struct Args {
 const COMMANDS: [&str; 5] = ["state", "screenshot", "overlay", "check-phone", "ocr"];
 
 fn parse_args() -> Result<Args, String> {
+    parse_args_from(std::env::args().skip(1).collect())
+}
+
+pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
     let mut a = Args {
         cmd: None,
         pos: vec![],
@@ -82,7 +92,7 @@ fn parse_args() -> Result<Args, String> {
         looped: false,
         console: false,
     };
-    let mut it = std::env::args().skip(1);
+    let mut it = args.into_iter();
     while let Some(x) = it.next() {
         let mut val = |name: &str| it.next().ok_or(format!("{name} needs a value"));
         match x.as_str() {
@@ -247,7 +257,7 @@ impl Platform for Shell {
                 let r = match action {
                     Action::Tap { x, y } => w.click(x, y),
                     Action::Back { x, y } => w.right_click(x, y),
-                    Action::Scroll { x, y, notches, .. } => w.scroll(x, y, notches, (100.0 * self.sleep_mult) as u64),
+                    Action::Scroll { x, y, notches, .. } => w.scroll(x, y, notches, (100.0 * self.sleep_mult) as u64, true),
                     Action::Fling { .. } => Err("fling is phone only".into()),
                 };
                 if let Some(h) = &self.hooks {
@@ -335,21 +345,22 @@ impl Platform for Shell {
         http_get(url)
     }
 
-    /// v1: `subprocess.run([exe, "--auto", "--filename", name], check=True)`.
-    fn run_crys_reader(&mut self, exe: &str, name: &str) -> PResult<()> {
+    /// v1: `subprocess.run([exe, "--auto", "--filename", name], check=True)`. The crys reader is
+    /// part of this exe now (`crys --auto ...`); the old `crys_reader_exe_name` setting is ignored.
+    fn run_crys_reader(&mut self, _exe: &str, name: &str) -> PResult<()> {
         if matches!(self.backend, Backend::Phone { .. }) {
             return Err(perr("the crys reader runs on the phone itself there (crys reader app)".into()));
         }
         std::fs::create_dir_all("crys_export").ok();
-        let exe_path = if Path::new(exe).components().count() == 1 { Path::new(".").join(exe) } else { PathBuf::from(exe) };
-        let st = std::process::Command::new(&exe_path)
-            .args(["--auto", "--filename", name])
+        let me = std::env::current_exe().map_err(|e| perr(format!("can't find this exe: {e}")))?;
+        let st = std::process::Command::new(&me)
+            .args(["crys", "--auto", "--filename", name])
             .status()
-            .map_err(|e| perr(format!("{}: {e}", exe_path.display())))?;
+            .map_err(|e| perr(format!("{}: {e}", me.display())))?;
         if st.success() {
             Ok(())
         } else {
-            Err(perr(format!("{exe} exited with {st}")))
+            Err(perr(format!("the crys reader exited with {st}")))
         }
     }
 }
@@ -793,7 +804,7 @@ fn cmd_check_phone(a: &Args) -> Result<(), String> {
 
 /// The exe is a Windows GUI program (no console of its own). Console modes print into the
 /// terminal they were started from, or a new console window when double-clicked.
-fn console() -> bool {
+pub(crate) fn console() -> bool {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::System::Console::{AllocConsole, AttachConsole, ATTACH_PARENT_PROCESS};
@@ -843,6 +854,10 @@ fn cmd_ocr(a: &Args) -> Result<(), String> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("crys") {
+        crys_reader::main_with(std::env::args().skip(2).collect());
+        return;
+    }
     let parsed = parse_args();
     let gui = matches!(&parsed, Ok(a) if a.cmd.is_none() && !a.console && !a.phone && a.image.is_none());
     let own_console = if gui {
@@ -858,7 +873,7 @@ fn main() {
         console()
     };
     let r = parsed.and_then(|a| match a.cmd.as_deref() {
-        None if gui => gui::run(a.clone()),
+        None if gui => app::run(app::last_mode(), Some(a.clone()), None),
         None => cmd_run(&a),
         Some("state") => cmd_state(&a),
         Some("screenshot") => cmd_screenshot(&a),

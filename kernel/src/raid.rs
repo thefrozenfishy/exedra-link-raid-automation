@@ -1253,10 +1253,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             if let Err(e) = self.p.run_crys_reader(&c.crys_reader_exe_name, &name) {
                 self.log(
                     LogLevel::Error,
-                    format!(
-                        "Could not run crys reader ({e}). Make sure it is downloaded, stored in the same folder as this exe, and named '{}'",
-                        c.crys_reader_exe_name
-                    ),
+                    format!("Could not run the crys reader ({e})"),
                 );
             }
             self.frame = None;

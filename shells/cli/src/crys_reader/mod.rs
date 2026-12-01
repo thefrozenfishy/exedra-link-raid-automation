@@ -1,30 +1,27 @@
-#![cfg_attr(windows, windows_subsystem = "windows")]
-//! crys_reader: reads every kioku's crystalis, levels and ascension into my_crys*.json.
+//! The crys reader: reads every kioku's crystalis, levels and ascension into my_crys*.json.
 //!
-//! Usage (PC): open any kioku on the Crystalis tab, crys sorted gold first, then run
-//! `crys_reader.exe`: a small overlay opens with the settings and Start / Pause / Stop.
-//! Ctrl+Shift+Q also stops (progress is saved per kioku).
+//! Usage (PC): open any kioku on the Crystalis tab, crys sorted gold first, then pick
+//! "Crys Reader" in the app (it remembers the mode): the small overlay has the settings and
+//! Start / Pause / Stop. Ctrl+Shift+Q also stops (progress is saved per kioku).
 //!
-//!   crys_reader [--debug] [--target <window title>] [--sleep <n>]      the overlay (default)
-//!   crys_reader --auto [--filename <name>] [--skip-crys]               no overlay, console only
-//!   crys_reader --phone [--serial <id>] [--safe <l>,<r>] [--notch-px <n>]   read an Android phone over adb
-//!   crys_reader layouts [manual] [width ...]   phone: screenshots + overlays for 16:9 .. 22:9 screens (wm size)
+//!   link_raid_automation crys [--debug] [--target <window title>] [--sleep <n>]      the overlay
+//!   link_raid_automation crys --auto [--filename <name>] [--skip-crys]               no overlay, console only
+//!   link_raid_automation crys --phone [--serial <id>] [--safe <l>,<r>] [--notch-px <n>]   an Android phone over adb
+//!   link_raid_automation crys layouts [manual] [width ...]   phone: screenshots + overlays for 16:9 .. 22:9 screens (wm size)
 //!
 //! Troubleshooting:
-//!   crys_reader check-phone                       phone connection, capture, safe area, OCR
-//!   crys_reader screenshot [--phone] [out.png]    save what the tool sees
-//!   crys_reader overlay [--phone] [--image f] [--pc] [out.png]   draw the regions it reads
-//!   crys_reader scroll <notches> [region]         phone: test the swipe for N wheel notches
+//!   link_raid_automation crys check-phone                       phone connection, capture, safe area, OCR
+//!   link_raid_automation crys screenshot [--phone] [out.png]    save what the tool sees
+//!   link_raid_automation crys overlay [--phone] [--image f] [--pc] [out.png]   draw the regions it reads
+//!   link_raid_automation crys scroll <notches> [region]         phone: test the swipe for N wheel notches
 //!   --regions <override.toml>  --sleep <multiplier>
 
-mod adb;
-mod gui;
-#[cfg(windows)]
-mod window;
-#[cfg(windows)]
-mod winocr;
+pub mod gui;
 
-use adb::Adb;
+use crate::adb::Adb;
+#[cfg(windows)]
+use crate::{window, winocr};
+use crate::{console, http_get, VERSION};
 use crys_kernel::crys::{self, CrysNames, CrysOptions, CrysReader};
 use crys_kernel::layout::{Layout, Platform as Os, PxRect};
 use crys_kernel::platform::{Action, LogLevel, OcrRequest, PResult, Platform, PlatformError, TextLine};
@@ -35,9 +32,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-
-/// Replaced by the release workflow (same scheme as the Python exe: "v<run number>").
-pub const VERSION: &str = "vDEV";
 
 /// Phone only: wheel notch length in reference px for the swipe that replaces the wheel.
 /// v1 pages the 4-row crys grid with 10 notches; rows are 0.168 * 1080 = 181 ref px apart,
@@ -65,7 +59,8 @@ pub struct Args {
 
 const COMMANDS: [&str; 5] = ["check-phone", "screenshot", "overlay", "scroll", "layouts"];
 
-fn parse_args() -> Result<Args, String> {
+/// The crys reader's options from `args` (what follows `crys` on the command line).
+pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
     let mut a = Args {
         cmd: None,
         pos: vec![],
@@ -83,7 +78,7 @@ fn parse_args() -> Result<Args, String> {
         image: None,
         sleep: 1.0,
     };
-    let mut it = std::env::args().skip(1).peekable();
+    let mut it = args.into_iter().peekable();
     if let Some(c) = it.peek() {
         if COMMANDS.contains(&c.as_str()) {
             a.cmd = it.next();
@@ -256,7 +251,8 @@ impl Platform for Shell {
                 }
                 let r = match action {
                     Action::Tap { x, y } => w.click(x, y),
-                    Action::Scroll { x, y, notches, .. } => w.scroll(x, y, notches, pause),
+                    Action::Scroll { x, y, notches, .. } => w.scroll(x, y, notches, pause, false),
+                    Action::Back { .. } | Action::Fling { .. } => Err("not used by the crys reader".into()),
                 };
                 if let Some(h) = &self.hooks {
                     h.input(false);
@@ -267,6 +263,7 @@ impl Platform for Shell {
                 let _ = pause;
                 match action {
                     Action::Tap { x, y } => adb.tap(x, y).map_err(perr),
+                    Action::Back { .. } | Action::Fling { .. } => Err(perr("not used by the crys reader".into())),
                     Action::Scroll { x, y, notches, to_end } => {
                         for sw in crys_kernel::layout::phone_swipes(&self.layout, x, y, notches, to_end, self.notch_px) {
                             self.stopped()?;
@@ -321,20 +318,6 @@ impl Platform for Shell {
     }
 }
 
-pub fn http_get(url: &str) -> Option<String> {
-    // curl.exe ships with Windows 10+.
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-fsSL", "--max-time", "10", url]);
-    #[cfg(windows)]
-    {
-        // no console window flashing up from the overlay
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let out = cmd.output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
 fn save_frame(f: &Frame, path: &Path) -> Result<(), String> {
     image::RgbaImage::from_raw(f.width, f.height, f.rgba.clone()).ok_or("bad frame")?.save(path).map_err(|e| e.to_string())
 }
@@ -366,7 +349,7 @@ fn phone_layout(a: &Args, f: &Frame, adb: Option<&Adb>) -> Layout {
 }
 
 fn regions(a: &Args) -> Result<Regions, String> {
-    let mut r = Regions::crys();
+    let mut r = crys_kernel::regions::crys();
     if let Some(p) = &a.regions_override {
         let src = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let n = r.apply_overrides(&src).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -416,12 +399,12 @@ fn load_names(shell: &mut Shell) -> CrysNames {
 
 /// `(latest version, release page)` when a newer release than this exe exists.
 pub fn newer_version() -> Option<(String, String)> {
-    let body = http_get("https://api.github.com/repos/thefrozenfishy/exedra-crys-reader/releases/latest")?;
+    let body = http_get(lra_kernel::raid::RELEASES_URL)?;
     let v = serde_json::from_str::<serde_json::Value>(&body).ok()?;
     let tag = v.get("tag_name")?.as_str()?;
     let latest = format!("v{}", tag.trim_start_matches("version-"));
     (latest != VERSION && VERSION != "vDEV")
-        .then(|| (latest, format!("https://github.com/thefrozenfishy/exedra-crys-reader/releases/tag/{tag}")))
+        .then(|| (latest, format!("https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/{tag}")))
 }
 
 fn check_version() {
@@ -826,23 +809,12 @@ fn cmd_scroll(a: &Args) -> Result<(), String> {
 }
 
 fn usage() -> String {
-    include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n")
+    include_str!("mod.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n")
 }
 
-/// The exe is a Windows GUI program (no console of its own). Console modes print into the
-/// terminal they were started from, or a new console window when double-clicked.
-fn console() {
-    #[cfg(windows)]
-    unsafe {
-        use windows::Win32::System::Console::{AllocConsole, AttachConsole, ATTACH_PARENT_PROCESS};
-        if AttachConsole(ATTACH_PARENT_PROCESS).is_err() {
-            let _ = AllocConsole();
-        }
-    }
-}
-
-fn main() {
-    let a = match parse_args() {
+/// `link_raid_automation crys ...`: the crys reader's own command line.
+pub fn main_with(args: Vec<String>) {
+    let a = match parse_args_from(args) {
         Ok(a) => a,
         Err(e) => {
             console();
@@ -861,7 +833,7 @@ fn main() {
         }
     }
     let r = match a.cmd.as_deref() {
-        None if gui => gui::run(a.clone()),
+        None if gui => crate::app::run(crate::app::Mode::Crys, None, Some(a.clone())),
         None => cmd_read(&a),
         Some("check-phone") => cmd_check_phone(&a),
         Some("screenshot") => cmd_screenshot(&a),

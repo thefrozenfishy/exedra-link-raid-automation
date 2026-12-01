@@ -9,7 +9,7 @@
 //! It only has to stay out of the way of the clicks: around every click/scroll the window is made
 //! mouse-transparent ([`Hooks::input`]).
 
-use crate::{Args, Hooks, Outcome};
+use super::{Args, Hooks, Outcome};
 use crys_kernel::crys;
 use crys_kernel::platform::LogLevel;
 use eframe::egui::{
@@ -163,8 +163,10 @@ fn store_saved(s: &Saved) {
 
 // ------------------------------------------------------------------ the app
 
-struct App {
+pub struct App {
     args: Args,
+    /// The "Link Raid" button was clicked: the app swaps to the other tool.
+    pub switch: bool,
     shared: Arc<Shared>,
     bubble: bool,
     /// Index into `files` to continue, `None` = new file.
@@ -180,17 +182,17 @@ struct App {
 }
 
 fn list_files() -> Vec<(PathBuf, usize)> {
-    crate::crys_files().into_iter().map(|(_, p)| {
-        let n = crate::load_result_file(&p).len();
+    super::crys_files().into_iter().map(|(_, p)| {
+        let n = super::load_result_file(&p).len();
         (p, n)
     }).collect()
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, args: Args) -> App {
-        style(&cc.egui_ctx);
+    pub fn new(ctx: &egui::Context, args: Args) -> App {
+        style(ctx);
         let shared = Arc::new(Shared {
-            ctx: cc.egui_ctx.clone(),
+            ctx: ctx.clone(),
             run: Mutex::new(Run::Idle),
             status: Mutex::new(String::new()),
             kioku: AtomicUsize::new(0),
@@ -200,7 +202,7 @@ impl App {
         });
         let s = shared.clone();
         std::thread::spawn(move || {
-            if let Some(u) = crate::newer_version() {
+            if let Some(u) = super::newer_version() {
                 *s.update.lock().unwrap() = Some(u);
                 s.ctx.request_repaint();
             }
@@ -213,7 +215,7 @@ impl App {
             saved.speed = args.sleep;
         }
         let files = list_files();
-        App { args, shared, bubble: false, choice: None, files, saved, remove: None, file: None, size: Vec2::ZERO, error_shown: false, placed: false }
+        App { args, switch: false, shared, bubble: false, choice: None, files, saved, remove: None, file: None, size: Vec2::ZERO, error_shown: false, placed: false }
     }
 
     fn run_state(&self) -> Run {
@@ -229,9 +231,9 @@ impl App {
     fn start(&mut self, ctx: &egui::Context) {
         let file = match self.choice.and_then(|i| self.files.get(i)) {
             Some((p, _)) => p.clone(),
-            None => crate::new_result_name(),
+            None => super::new_result_name(),
         };
-        let existing = crate::load_result_file(&file);
+        let existing = super::load_result_file(&file);
         let mut a = self.args.clone();
         a.skip_crys = self.saved.skip_crys;
         a.sleep = self.saved.speed;
@@ -244,7 +246,7 @@ impl App {
         self.file = Some(file.clone());
         self.remove = None;
         self.error_shown = false;
-        crate::watch_hotkey(&stop);
+        super::watch_hotkey(&stop);
         let shared = self.shared.clone();
         let pause = shared.pause.clone();
         std::thread::Builder::new()
@@ -252,7 +254,7 @@ impl App {
             .stack_size(64 << 20)
             .spawn(move || {
                 let hooks: Arc<dyn Hooks> = shared.clone();
-                let r = crate::read(&a, &file, existing, stop.clone(), pause, Some(hooks));
+                let r = super::read(&a, &file, existing, stop.clone(), pause, Some(hooks));
                 stop.store(true, Ordering::Relaxed); // ends the hotkey watcher
                 shared.input(false);
                 let name = short(&file);
@@ -351,6 +353,9 @@ impl App {
                 if small_button(ui, "—").on_hover_text("Shrink to a bubble").clicked() {
                     self.set_bubble(&ctx, true);
                 }
+                if !running && small_button(ui, "Link Raid").on_hover_text("Switch to the link raid bot").clicked() {
+                    self.switch = true;
+                }
             });
         });
         if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
@@ -370,7 +375,7 @@ impl App {
         ui.add_space(2.0);
 
         section(ui, "Output");
-        let new_name = crate::new_result_name();
+        let new_name = super::new_result_name();
         ui.radio_value(&mut self.choice, None, format!("New file ({})", short(&new_name)));
         for i in 0..self.files.len() {
             let (p, n) = &self.files[i];
@@ -413,7 +418,7 @@ impl App {
                     send_to_toolbox(file);
                 }
                 if small_button(ui, "Remove kioku (to read them again)…").clicked() {
-                    let mut names: Vec<String> = crate::load_result_file(file).keys().cloned().collect();
+                    let mut names: Vec<String> = super::load_result_file(file).keys().cloned().collect();
                     names.sort_by_key(|n| n.to_lowercase());
                     self.remove = Some(names.into_iter().map(|n| (n, false)).collect());
                 }
@@ -435,7 +440,7 @@ impl App {
                         let n = list.iter().filter(|(_, on)| *on).count();
                         ui.horizontal(|ui| {
                             if ui.add_enabled(n > 0, egui::Button::new(format!("Remove {n}"))).clicked() {
-                                let mut m = crate::load_result_file(file);
+                                let mut m = super::load_result_file(file);
                                 for (g, _) in list.iter().filter(|(_, on)| *on) {
                                     m.remove(g);
                                 }
@@ -635,30 +640,20 @@ impl eframe::App for App {
     }
 }
 
-pub fn run(args: Args) -> Result<(), String> {
+/// The window for this tool: a small always-on-top overlay, where it was last dragged to.
+pub fn viewport() -> egui::ViewportBuilder {
     let saved = load_saved();
-    let mut vp = egui::ViewportBuilder::default()
+    egui::ViewportBuilder::default()
         .with_title("Crys Reader")
         .with_decorations(false)
         .with_transparent(true)
         .with_resizable(false)
         .with_always_on_top()
         .with_inner_size([PANEL_W, 300.0])
-        .with_icon(icon());
-    vp = vp.with_position(saved.pos.unwrap_or((40.0, 40.0)));
-    let opts = eframe::NativeOptions { viewport: vp, ..Default::default() };
-    eframe::run_native("Crys Reader", opts, Box::new(move |cc| Ok(Box::new(App::new(cc, args)))))
-        .map_err(|e| format!("could not open the overlay: {e}"))
+        .with_position(saved.pos.unwrap_or((40.0, 40.0)))
 }
 
-/// The window/taskbar icon: the same picture as the exe icon (the Android launcher PNG).
-fn icon() -> egui::IconData {
-    let png = include_bytes!("../../android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png");
-    match image::load_from_memory(png) {
-        Ok(img) => {
-            let img = img.to_rgba8();
-            egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() }
-        }
-        Err(_) => egui::IconData::default(),
-    }
+/// Where the panel was last dragged to (the app moves there when switching to the crys reader).
+pub fn saved_position() -> Option<(f32, f32)> {
+    load_saved().pos
 }

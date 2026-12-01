@@ -2,7 +2,7 @@
 name = "link-raid-automation"
 version = "0.1.0"
 edition = "2021"
-description = "Link raid automation for Madoka Exedra: drives the PC game window (or a phone over adb) with the shared kernel."
+description = "Link raid automation and crys reader for Madoka Exedra: drives the PC game window (or a phone over adb) with the kernels."
 
 [[bin]]
 name = "link_raid_automation"
@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 lra-kernel = { path = "../../kernel" }
+crys-kernel = { path = "../../crys" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "ico"] }
 imageproc = { version = "0.25", default-features = false }
 serde_json = "1"

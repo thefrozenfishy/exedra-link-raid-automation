@@ -111,8 +111,7 @@ pub const FIELDS: &[Field] = &[
     f(Page::Crys, "crystalis", "refill_qp", "Refill QP", "Use 8 cubes to refill QP once a day.", Kind::Bool),
     f(Page::Crys, "crystalis", "document_ex_drops", "Screenshot EX drops", "", Kind::Bool),
     f(Page::Crys, "crystalis", "document_gold_drops", "Screenshot gold drops", "", Kind::Bool),
-    f(Page::Crys, "crystalis", "document_crys_when_out_of_qp", "Read all crys when out of QP", "Runs the crys reader (it must be in the same folder) before swapping. Send the result to the Toolbox from the crys reader.", Kind::Bool),
-    fn_(Page::Crys, "crystalis", "crys_reader_exe_name", "Crys reader exe", "", Kind::Text, "document_crys_when_out_of_qp"),
+    f(Page::Crys, "crystalis", "document_crys_when_out_of_qp", "Read all crys when out of QP", "Runs the crys reader (built into this app) before swapping. Send the result to the Toolbox from the crys reader.", Kind::Bool),
     // Other
     f(Page::Other, "general", "sleep_multiplier", "Speed", "Raise it if your PC or phone is slow and loading screens take longer than the tool waits.", Kind::Speed),
     f(Page::Other, "general", "continue_past_new_day", "Continue past the daily reset", "Clicks through the reset and login rewards and goes back to farming.", Kind::Bool),
@@ -220,5 +219,5 @@ pub fn ini_set(src: &str, section: &str, key: &str, value: &str) -> String {
 /// Settings that only mean something on PC (the game window, the crys reader exe); the Android
 /// app hides them. On a phone, read crys with the crys reader app instead.
 pub fn pc_only(f: &Field) -> bool {
-    matches!(f.key, "exe_name" | "crys_reader_exe_name" | "document_crys_when_out_of_qp")
+    matches!(f.key, "exe_name" | "document_crys_when_out_of_qp")
 }

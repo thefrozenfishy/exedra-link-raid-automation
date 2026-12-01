@@ -172,7 +172,7 @@ struct Saved {
     bubble: Option<(f32, f32)>,
 }
 
-const SAVED: &str = "link_raid_app.json";
+pub const SAVED: &str = "link_raid_app.json";
 
 fn load_saved() -> Saved {
     let v: serde_json::Value = std::fs::read_to_string(SAVED).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
@@ -184,7 +184,11 @@ fn load_saved() -> Saved {
 }
 
 fn store_saved(s: &Saved) {
-    let mut v = serde_json::json!({});
+    // other keys (the app's mode, see app.rs) stay
+    let mut v: serde_json::Value = std::fs::read_to_string(SAVED).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if !v.is_object() {
+        v = serde_json::json!({});
+    }
     if let Some((x, y)) = s.app {
         v["app"] = serde_json::json!([x, y]);
     }
@@ -196,8 +200,10 @@ fn store_saved(s: &Saved) {
 
 // ------------------------------------------------------------------ the app
 
-struct App {
+pub struct App {
     args: Args,
+    /// The "Crys Reader" button was clicked: the app swaps to the other tool.
+    pub switch: bool,
     shared: Arc<Shared>,
     bubble: bool,
     page: Page,
@@ -218,10 +224,10 @@ struct App {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, args: Args) -> App {
-        style(&cc.egui_ctx);
+    pub fn new(ctx: &egui::Context, args: Args) -> App {
+        style(ctx);
         let shared = Arc::new(Shared {
-            ctx: cc.egui_ctx.clone(),
+            ctx: ctx.clone(),
             run: Mutex::new(Run::Idle),
             screen: Mutex::new(String::new()),
             log: Mutex::new(VecDeque::new()),
@@ -241,7 +247,7 @@ impl App {
         };
         let community = Arc::new(Mutex::new(None));
         {
-            let (c, ctx) = (community.clone(), cc.egui_ctx.clone());
+            let (c, ctx) = (community.clone(), ctx.clone());
             std::thread::spawn(move || {
                 if let Some(t) = crate::http_get(lra_kernel::raid::COMMUNITY_URL) {
                     *c.lock().unwrap() = Some(lra_kernel::names::parse_name_list(&t).len());
@@ -249,8 +255,10 @@ impl App {
                 }
             });
         }
+        let saved = load_saved();
         App {
             args,
+            switch: false,
             shared,
             bubble: false,
             page: Page::LinkRaid,
@@ -259,11 +267,12 @@ impl App {
             friends: read("friends.txt"),
             hates: read("hates.txt"),
             community,
-            saved: load_saved(),
+            // back where it was last (matters when switching here from the crys reader)
+            move_to: saved.app,
+            saved,
             size: Vec2::ZERO,
             error_shown: false,
             placed_bubble: false,
-            move_to: None,
         }
     }
 
@@ -419,6 +428,9 @@ impl App {
                 }
                 if running && small_button(ui, "—").on_hover_text("Shrink to the bubble").clicked() {
                     self.set_bubble(&ctx, true);
+                }
+                if !running && small_button(ui, "Crys Reader").on_hover_text("Switch to the crys reader").clicked() {
+                    self.switch = true;
                 }
             });
         });
@@ -781,23 +793,20 @@ impl eframe::App for App {
     }
 }
 
-pub fn run(args: Args) -> Result<(), String> {
+/// The window for this tool, where it was last dragged to.
+pub fn viewport() -> egui::ViewportBuilder {
     let saved = load_saved();
-    let vp = egui::ViewportBuilder::default()
+    egui::ViewportBuilder::default()
         .with_title("Link Raid Automation")
         .with_decorations(false)
         .with_transparent(true)
         .with_resizable(false)
         .with_inner_size(APP)
         .with_position(saved.app.unwrap_or((80.0, 80.0)))
-        .with_icon(icon());
-    let opts = eframe::NativeOptions { viewport: vp, ..Default::default() };
-    eframe::run_native("Link Raid Automation", opts, Box::new(move |cc| Ok(Box::new(App::new(cc, args)))))
-        .map_err(|e| format!("could not open the app: {e}"))
 }
 
 /// The window/taskbar icon: the exe's icon.ico.
-fn icon() -> egui::IconData {
+pub fn icon() -> egui::IconData {
     match image::load_from_memory(include_bytes!("../../../icon.ico")) {
         Ok(img) => {
             let img = img.to_rgba8();

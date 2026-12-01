@@ -244,13 +244,21 @@ impl GameWindow {
         })
     }
 
-    /// v1 `scroll`: click at (x, y), then `clicks` wheel notches; positive = wheel down.
+    /// v1 `scroll`: point at (x, y), then `clicks` wheel notches; positive = wheel down.
     /// v1 used a delta of -120 / DPI scale per notch; kept for identical scroll distances.
-    pub fn scroll(&self, x: f32, y: f32, clicks: i32, notch_pause_ms: u64) -> Result<(), String> {
+    /// `click_first`: v1 clicked at (x, y) before the wheel; the link raid lists keep that. The
+    /// crys reader's Stock grid is wall-to-wall crys, so there that click selected one (an "In Use"
+    /// one pops up "Currently set to another slot." and the grid never paged: PC video
+    /// 2026-12-01); with_focus already brings the game to the front, so it only moves there.
+    pub fn scroll(&self, x: f32, y: f32, clicks: i32, notch_pause_ms: u64, click_first: bool) -> Result<(), String> {
         let delta = (-120.0 / self.dpi_scale) as i32 * clicks.signum();
         self.with_focus(x, y, |sx, sy| {
-            // v1: pydirectinput.click(x, y) first, then the wheel
-            Self::pdi_click(sx, sy);
+            if click_first {
+                Self::pdi_click(sx, sy);
+            } else {
+                Self::move_abs(sx, sy);
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
             for _ in 0..clicks.abs() {
                 Self::mouse(MOUSEEVENTF_WHEEL, delta);
                 std::thread::sleep(std::time::Duration::from_millis(notch_pause_ms));
