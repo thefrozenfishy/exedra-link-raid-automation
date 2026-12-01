@@ -146,6 +146,27 @@ point = [0.5, 0.795]
 # title itself is read through daily_bonus_box
 verified = true
 
+[returning_to_title_ok]
+point = [0.5, 0.726]
+# "OK" of the "Returning to Title screen." popup (text read through battle_already_ended); the
+# popup is centred, battle_already_ended_ok (y 0.77) would hit the button's bottom edge
+verified = true
+
+[title_support]
+rect = [0.86, 0.02, 0.98, 0.08]
+# "Support" button, top right of the title screen (corner UI: right-anchored)
+ax = 1.0
+
+[title_tap_to_start]
+point = [0.5, 0.6]
+# anywhere on the title screen starts the game: the middle, away from the corner buttons
+# (Player ID, Stream Mode, Support)
+
+[asset_download_ok]
+point = [0.621, 0.809]
+# "OK" (right button) of the "asset update required. Begin download?" popup; the question is read
+# through battle_already_ended. Centred popup (checked on the PC)
+
 [crys_multi_ticket_confirm]
 point = [0.7, 0.77]
 

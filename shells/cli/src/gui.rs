@@ -125,15 +125,21 @@ struct Shared {
 
 impl Hooks for Shared {
     fn status(&self, level: LogLevel, msg: &str) {
-        if level == LogLevel::Debug {
-            return;
-        }
-        if let Some(s) = msg.strip_prefix("Current State: ") {
-            *self.screen.lock().unwrap() = s.to_string();
-        } else {
+        // debug lines only arrive in debug mode (the shell filters them); a new screen is logged
+        // once when it changes, the same state every tick is only shown in the status line
+        let line = match msg.strip_prefix("Current State: ") {
+            Some(s) => {
+                let mut screen = self.screen.lock().unwrap();
+                let changed = *screen != s;
+                *screen = s.to_string();
+                changed.then(|| format!("Screen: {s}"))
+            }
+            None => Some(msg.to_string()),
+        };
+        if let Some(line) = line {
             let mut l = self.log.lock().unwrap();
-            l.push_back((level, msg.to_string()));
-            while l.len() > 300 {
+            l.push_back((level, line));
+            while l.len() > 3000 {
                 l.pop_front();
             }
         }

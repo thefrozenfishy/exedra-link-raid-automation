@@ -77,6 +77,12 @@ pub enum State {
     Continue,
     /// "Item Validity Confirmation": items about to expire (new in the Rust port; v1 got stuck)
     ItemValidity,
+    /// "Returning to Title screen." popup with a single OK (new in the Rust port; v1 got stuck)
+    ReturningToTitle,
+    /// the title screen ("Tap to Start"), known by its "Support" button (new in the Rust port)
+    TitleScreen,
+    /// "asset update required. Begin download?" after a new game day/patch (new in the Rust port)
+    AssetDownload,
 }
 
 /// Player lists for joining (v1 friends.txt, hates.txt and the online community list),
@@ -849,6 +855,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if err.contains("err0r") {
             return Ok(ConnectionIssue);
         }
+        if err.contains("t1t1e") {
+            return Ok(ReturningToTitle);
+        }
+        if err.contains("d0wn10ad") {
+            return Ok(AssetDownload);
+        }
         if has(&err, "w1thy0ur") {
             return Ok(HostSkipPrompt);
         }
@@ -1004,6 +1016,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if self.text01("crys_result_box")?.contains("tra1n1ng") {
             return Ok(CrysFarmFailedScreen);
         }
+        // title screen ("Tap to Start"): its "Support" button
+        if self.text01("title_support")?.contains("upp0rt") {
+            return Ok(TitleScreen);
+        }
         let mode = normalize_1_and_0(&self.play_mode_text()?);
         self.debug(format!("Upper current play mode {mode}"));
         if mode.contains('m') {
@@ -1079,6 +1095,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             }
             ConnectionIssue => self.click_name("battle_already_ended_ok")?,
             ItemValidity => self.click_name("item_validity_ok")?,
+            ReturningToTitle => self.click_name("returning_to_title_ok")?,
+            TitleScreen => self.click_name("title_tap_to_start")?,
+            AssetDownload => self.click_name("asset_download_ok")?,
             HostSkipPrompt => self.click_name("play_button")?,
             HomeScreenCannotHost | HomeScreenWaitingForFirstGameToFinish => {
                 let now = self.p.now_ms();
@@ -1387,6 +1406,9 @@ pub fn state_name(s: State) -> &'static str {
         DailyBonus => "DAILY_BONUS",
         BattleAlreadyEnded => "BATTLE_ALREADY_ENDED",
         ItemValidity => "ITEM_VALIDITY",
+        ReturningToTitle => "RETURNING_TO_TITLE",
+        TitleScreen => "TITLE_SCREEN",
+        AssetDownload => "ASSET_DOWNLOAD",
         ConnectionIssue => "CONNECTION_ISSUE",
         HostSkipPrompt => "HOST_SKIP_PROMPT",
         ClaimHostResults => "CLAIM_HOST_RESULTS",

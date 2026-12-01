@@ -289,8 +289,11 @@ impl Platform for Shell {
         if level != LogLevel::Debug || self.debug {
             println!("{line}");
         }
+        // the app's log pane gets what the console gets: debug lines only in debug mode
         if let Some(h) = &self.hooks {
-            h.status(level, msg);
+            if level != LogLevel::Debug || self.debug {
+                h.status(level, msg);
+            }
         }
         if let Some(f) = &mut self.log {
             let _ = writeln!(f, "{line}");
