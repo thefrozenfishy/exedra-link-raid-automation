@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Crys Reader</string>
+    <string name="a11y_description">Reads your kioku\'s crystalis in Madoka Magica Magia Exedra by taking screenshots and tapping through the crystalis screens while you watch. Start and stop it with the small panel in the top-left corner of the game. It only acts when you press Start.</string>
+</resources>

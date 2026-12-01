@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["kernel", "shells/cli", "shells/android/rust"]
+
+[profile.release]
+opt-level = 3
+strip = true
+# a wrapped subtraction in the digit reader once turned into a ~370 GB allocation that killed the
+# app without a word; with checks it is a panic, which the run reports and survives
+overflow-checks = true
