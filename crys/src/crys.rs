@@ -501,8 +501,8 @@ impl<'a, P: Platform> CrysReader<'a, P> {
     fn scroll(&mut self, notches: i32, at: &str) -> PResult<bool> {
         let (mut x, y) = self.point(at);
         if at == "crys_list_scroll" {
-            // through the gap between the first two columns: a phone swipe ends with a stop tap,
-            // which must not land on a crys (an "In Use" one pops up a toast that eats taps)
+            // through the gap between the first two columns, away from the crys centres (the PC
+            // only points there, the phone's swipe ends in a hold; neither may select a crys)
             let cols = self.grid_columns();
             if cols.len() >= 2 {
                 x = (cols[0] + cols[1]) / 2.0;
