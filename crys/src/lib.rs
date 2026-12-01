@@ -1,16 +1,12 @@
-//! Crys reader kernel: everything that decides *what* to do, shared by the Windows exe
-//! (`shells/cli`) and the Android app (`shells/android`): screen layout (Unity safe-area anchors),
-//! regions, digit templates, colour checks, name matching and the reading loop.
-//! The shells only capture frames, run OCR and perform taps/scrolls via [`platform::Platform`].
+//! Crys reader kernel: the reading loop ([`crys`]), its regions and name matching, shared by the
+//! Windows exe and the Android app. Screen layout, frames, image ops, digits and the platform
+//! interface come from `exedra-core` (re-exported below under their old paths), which the link
+//! raid bot uses too. The shells only capture frames, run OCR and perform taps/scrolls via
+//! [`platform::Platform`].
 
+pub use exedra_core::{digits, imgops, layout, platform, vision};
 pub mod crys;
-mod digit_templates;
-pub mod digits;
-pub mod imgops;
-pub mod layout;
-pub mod platform;
 pub mod regions;
-pub mod vision;
 
 pub use layout::{Layout, Platform as Os, PxRect};
 pub use platform::{Action, Platform, TextLine};

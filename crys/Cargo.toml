@@ -2,14 +2,11 @@
 name = "crys-kernel"
 version = "0.1.0"
 edition = "2021"
-description = "Crys reader kernel: layout, regions, digit templates, colour checks, name matching and the reading loop. Shells (Windows exe, Android app) provide capture, input and OCR."
+description = "Crys reader kernel: regions, name matching and the reading loop on top of exedra-core. Shells (Windows exe, Android app) provide capture, input and OCR."
 license = "MIT"
 
-[lib]
-# rlib for the Rust PC shell, cdylib for the Android shell (loaded via JNI/uniffi).
-crate-type = ["rlib", "cdylib"]
-
 [dependencies]
+exedra-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"

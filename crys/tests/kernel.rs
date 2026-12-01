@@ -1,6 +1,5 @@
 use crys_kernel::layout::{Layout, Platform};
 use crys_kernel::crys::sequence_ratio;
-use crys_kernel::regions::Regions;
 use crys_kernel::vision::Frame;
 
 fn phone() -> Layout {
@@ -39,7 +38,7 @@ fn layout_matches_measured_phone_positions() {
         let got = l.map_x(rx, ax);
         assert!(close(got, px, 4.0), "{name}: expected {px}, got {got}");
     }
-    assert!(close(l.map_y(450.0), 450.0, 2.0));
+    assert!(close(l.map_y(450.0, 0.0), 450.0, 2.0));
 }
 
 
@@ -125,7 +124,7 @@ fn phone_scrcpy() -> Layout {
 
 #[test]
 fn crys_ascension_reads_the_same_on_pc_and_phone() {
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     for (path, l) in [
         ("tests/assets/crys_details_pc_1024x576.png", Layout::new(1024, 576, Platform::Pc)),
         ("tests/assets/crys_details_phone_1302x601.png", phone_scrcpy()),
@@ -158,7 +157,7 @@ fn crys_ascension_reads_the_same_on_pc_and_phone() {
 
 #[test]
 fn crys_stock_grid_has_more_columns_on_wide_phones() {
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     assert_eq!(grid_columns(&Layout::new(1024, 576, Platform::Pc), &r).len(), 4);
     let cols = grid_columns(&phone_crys(), &r);
     assert_eq!(cols.len(), 5);
@@ -177,7 +176,7 @@ fn crys_stock_grid_has_more_columns_on_wide_phones() {
 
 #[test]
 fn crys_regions_land_on_phone_ui() {
-    let (r, l) = (Regions::crys(), phone_crys());
+    let (r, l) = (crys_kernel::regions::crys(), phone_crys());
     // kioku name "Désintégration" text ~x 1490..1765, y ~200 on the phone
     assert!(r.rect(&l, "kioku_name").unwrap().contains(1600.0, 200.0));
     // "147" of Lvl. 147 ~ (1620, 385); "120" of Magic Lvl ~ (1975, 520)
@@ -229,7 +228,7 @@ impl Shell for Still {
 
 fn read_numbers(path: &str, layout: Layout) -> (Option<u32>, Option<u32>, Option<u32>) {
     let mut p = Still { frame: load(path), layout };
-    let mut r = CrysReader::new(&mut p, Regions::crys(), CrysNames::bundled(), CrysOptions::default(), Default::default(), |_| {}).unwrap();
+    let mut r = CrysReader::new(&mut p, crys_kernel::regions::crys(), CrysNames::bundled(), CrysOptions::default(), Default::default(), |_| {}).unwrap();
     (r.ocr_level("kioku_level").unwrap(), r.ocr_level("magic_level").unwrap(), r.ocr_current_stat("special_level").unwrap())
 }
 
@@ -277,7 +276,7 @@ fn phone_swipes_stay_inside_the_list() {
 #[test]
 fn pc_layout_is_v1_identity() {
     let l = Layout::new(1024, 576, Platform::Pc);
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     for name in r.names() {
         if let Some(f) = r.def(name).unwrap().rect {
             let rect = r.rect(&l, name).unwrap();
@@ -293,7 +292,7 @@ fn pc_layout_is_v1_identity() {
 fn crys_grid_columns_match_every_recorded_layout() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/assets/layouts");
     let Ok(entries) = std::fs::read_dir(dir) else { return };
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     let mut checked = 0;
     for e in entries.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -317,7 +316,7 @@ fn crys_in_use_badges_are_seen() {
     // PC, slot 1 selected: EX crys (blue badge, in slot 2) at column 0, the slot's own crys (red) at column 2
     let f = load("tests/assets/crys_stock_inuse_pc_1024x576.png");
     let l = Layout::new(1024, 576, Platform::Pc);
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     let cols = grid_columns(&l, &r);
     let y = r.tap_point(&l, "crys_nr_0_0").unwrap().1;
     let seen: Vec<bool> = cols.iter().map(|&x| in_use_badge(&f, &l, x, y).0).collect();
@@ -411,7 +410,7 @@ fn sub_stats_from_real_ocr_reads() {
 /// (columns, first column centre x), measured from the screenshots. Plus the PC (no cutout).
 #[test]
 fn crys_grid_columns_match_measured_phone_shapes() {
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     for (w, n, x0) in [
         (1920, 3, 405.0),
         (2040, 3, 465.0),
@@ -456,7 +455,7 @@ fn grid_page_shift_is_measured() {
     use crys_kernel::crys::{grid_shift, grid_strip, grid_strip_rect, NOTCH_REF_PX};
     let k = 480.0 / 2340.0;
     let l = Layout::new(480, 221, Platform::Mobile).with_safe_area(111.0 * k, 111.0 * k);
-    let r = Regions::crys();
+    let r = crys_kernel::regions::crys();
     let cols = grid_columns(&l, &r);
     let row0 = r.tap_point(&l, "crys_nr_0_0").unwrap().1;
     let step = r.tap_point(&l, "crys_nr_0_1").unwrap().1 - row0;
