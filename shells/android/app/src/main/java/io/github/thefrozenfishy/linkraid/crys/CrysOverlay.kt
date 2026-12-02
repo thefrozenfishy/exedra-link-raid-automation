@@ -163,7 +163,11 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
             .flatMap { (a, b) -> listOf(a - size - gap, b + gap) }
             .map { it.coerceIn(0, maxOf(0, h - size)) }
             .filter { !hits(it) }
-            .minByOrNull { abs(it - yy) } ?: yy
+            .minByOrNull { abs(it - yy) }
+            // no gap fits the bubble (a large display size): the spot that covers least
+            ?: (listOf(yy) + bands.flatMap { (a, b) -> listOf(a - size - gap, b + gap) })
+                .map { it.coerceIn(0, maxOf(0, h - size)) }
+                .minBy { t -> bands.sumOf { (a, b) -> maxOf(0, minOf(b, t + size) - maxOf(a, t)) } }
     }
 
     /** Where the panel was dragged to (it opens in the top-left corner until moved). */
@@ -422,6 +426,10 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            // x/y from the real screen corner: by default a landscape window starts after the
+            // camera cutout, which put the bubble a cutout's width from the left edge and pushed
+            // it that far past the right edge (screenW() is the full width)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             x = dp(4)
             y = dp(4)
         }
