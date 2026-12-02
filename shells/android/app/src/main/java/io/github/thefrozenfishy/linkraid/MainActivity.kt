@@ -59,6 +59,7 @@ class MainActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         fetchCommunityCount()
+        fetchLatestVersion()
     }
 
     override fun onResume() {
@@ -184,6 +185,9 @@ class MainActivity : Activity() {
         communityView = null
         root.removeAllViews()
         root.addView(Look.text(this, p, getString(R.string.app_name), 26f, p.accent, bold = true))
+        bannerSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(bannerSlot)
+        showUpdateBanner()
         val mode = ToolService.mode(this)
         modeTabs(mode)
         if (mode == ToolService.Mode.CRYS) {
@@ -492,6 +496,59 @@ class MainActivity : Activity() {
     private fun communityText() = community?.let { "Community list: $it players (fetched when the bot starts)." }
         ?: "Community list: fetched when the bot starts."
 
+    /** `(latest version, release page)` when a newer release than this app is out. */
+    private var update: Pair<String, String>? = null
+    private var bannerSlot: LinearLayout? = null
+
+    /** "A new version is available" under the title; tap it for the release page. */
+    private fun showUpdateBanner() {
+        val slot = bannerSlot ?: return
+        slot.removeAllViews()
+        val (latest, url) = update ?: return
+        slot.addView(Look.text(this, p, "A new version is available ($latest, you have ${appVersion()}). Tap to download.", 14f, p.accent).apply {
+            background = Look.rounded(this@MainActivity, p.buttonFill, 12, p.accent)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        })
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "dev"
+    } catch (e: Exception) {
+        "dev"
+    }
+
+    /** Release builds are "v<run>"; dev builds ("dev-<run>") never ask to update. */
+    private fun fetchLatestVersion() {
+        val mine = appVersion().removePrefix("v").toIntOrNull() ?: return
+        Thread {
+            val found = try {
+                val c = URL(RELEASES_URL).openConnection() as HttpURLConnection
+                c.connectTimeout = 10_000
+                c.readTimeout = 15_000
+                try {
+                    if (c.responseCode == 200) {
+                        val tag = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("tag_name")
+                        val latest = tag.removePrefix("version-").removePrefix("v").toIntOrNull()
+                        if (latest != null && latest > mine) {
+                            "v$latest" to "https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/$tag"
+                        } else null
+                    } else null
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                null
+            }
+            // only the banner: rebuilding the page would take the focus out of a text box
+            if (found != null) runOnUiThread {
+                update = found
+                showUpdateBanner()
+            }
+        }.start()
+    }
+
     private fun fetchCommunityCount() {
         Thread {
             val n = try {
@@ -530,5 +587,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val COMMUNITY_URL = "https://raw.githubusercontent.com/thefrozenfishy/exedra-link-raid-automation/main/community.txt"
+        const val RELEASES_URL = "https://api.github.com/repos/thefrozenfishy/exedra-link-raid-automation/releases/latest"
     }
 }

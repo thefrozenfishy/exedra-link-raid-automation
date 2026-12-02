@@ -204,7 +204,7 @@ impl App {
         });
         let s = shared.clone();
         std::thread::spawn(move || {
-            if let Some(u) = super::newer_version() {
+            if let Some(u) = crate::newer_version() {
                 *s.update.lock().unwrap() = Some(u);
                 s.ctx.request_repaint();
             }
@@ -361,13 +361,7 @@ impl App {
             });
         });
         if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
-            let l = ui.add(
-                egui::Label::new(RichText::new(format!("New version {latest} available")).color(ACCENT).underline().size(12.0))
-                    .sense(Sense::click()),
-            );
-            if l.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                open_link(&url);
-            }
+            crate::gui::update_banner(ui, &latest, &url);
         }
     }
 

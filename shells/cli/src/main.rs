@@ -804,6 +804,18 @@ fn cmd_check_phone(a: &Args) -> Result<(), String> {
 
 /// The exe is a Windows GUI program (no console of its own). Console modes print into the
 /// terminal they were started from, or a new console window when double-clicked.
+/// `(latest version, release page)` when a newer release than this exe is out (both tools: one
+/// exe, one release). None for dev builds, offline, or when GitHub doesn't answer.
+pub fn newer_version() -> Option<(String, String)> {
+    let num = |v: &str| v.trim_start_matches("version-").trim_start_matches('v').parse::<u32>().ok();
+    let mine = num(VERSION)?;
+    let body = http_get(lra_kernel::raid::RELEASES_URL)?;
+    let v = serde_json::from_str::<serde_json::Value>(&body).ok()?;
+    let tag = v.get("tag_name")?.as_str()?;
+    let latest = num(tag)?;
+    (latest > mine).then(|| (format!("v{latest}"), format!("https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/{tag}")))
+}
+
 pub(crate) fn console() -> bool {
     #[cfg(windows)]
     unsafe {

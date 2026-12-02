@@ -397,18 +397,8 @@ fn load_names(shell: &mut Shell) -> CrysNames {
     CrysNames::bundled()
 }
 
-/// `(latest version, release page)` when a newer release than this exe exists.
-pub fn newer_version() -> Option<(String, String)> {
-    let body = http_get(lra_kernel::raid::RELEASES_URL)?;
-    let v = serde_json::from_str::<serde_json::Value>(&body).ok()?;
-    let tag = v.get("tag_name")?.as_str()?;
-    let latest = format!("v{}", tag.trim_start_matches("version-"));
-    (latest != VERSION && VERSION != "vDEV")
-        .then(|| (latest, format!("https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/{tag}")))
-}
-
 fn check_version() {
-    if let Some((latest, url)) = newer_version() {
+    if let Some((latest, url)) = crate::newer_version() {
         println!("New version available: {latest}, you are on {VERSION}");
         println!("Get it on {url}");
     }

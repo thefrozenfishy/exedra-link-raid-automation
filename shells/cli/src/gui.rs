@@ -121,6 +121,8 @@ struct Shared {
     screen: Mutex<String>,
     log: Mutex<VecDeque<(LogLevel, String)>>,
     controls: Mutex<Controls>,
+    /// `(latest version, release page)` when a newer release is out (checked once at start).
+    update: Mutex<Option<(String, String)>>,
 }
 
 impl Hooks for Shared {
@@ -232,7 +234,17 @@ impl App {
             screen: Mutex::new(String::new()),
             log: Mutex::new(VecDeque::new()),
             controls: Mutex::new(Controls::default()),
+            update: Mutex::new(None),
         });
+        {
+            let s = shared.clone();
+            std::thread::spawn(move || {
+                if let Some(u) = crate::newer_version() {
+                    *s.update.lock().unwrap() = Some(u);
+                    s.ctx.request_repaint();
+                }
+            });
+        }
         // like v1: the file is filled in with every default and written back on start
         let src = std::fs::read_to_string(&args.settings).unwrap_or_default();
         let ini = lra_kernel::settings::complete_legacy_ini(&src);
@@ -434,6 +446,9 @@ impl App {
                 }
             });
         });
+        if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
+            update_banner(ui, &latest, &url);
+        }
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
@@ -723,6 +738,26 @@ impl App {
 }
 
 /// Open a web page in the default browser.
+/// "A new version is available": a gold bar under the header that opens the release page.
+pub fn update_banner(ui: &mut egui::Ui, latest: &str, url: &str) {
+    let r = egui::Frame::new()
+        .fill(gold(0.14))
+        .stroke(Stroke::new(1.0, gold(0.4)))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(format!("A new version is available ({latest}, you have {}). Click to download.", crate::VERSION)).color(ACCENT).size(12.5));
+        })
+        .response
+        .interact(Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(url);
+    if r.clicked() {
+        open_link(url);
+    }
+}
+
 fn open_link(url: &str) {
     #[cfg(windows)]
     let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
