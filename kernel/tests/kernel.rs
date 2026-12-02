@@ -67,7 +67,7 @@ fn pc_layout_is_v1_identity() {
 fn regions_cover_the_v1_set() {
     let r = lra_kernel::regions::builtin();
     // v1 had 88; the 4 crisis ones are gone with crisis, crys_crystalis_title, login_bonus_title, news_hide_today, news_close, notice_tabs, item_validity_ok, returning_to_title_ok, title_support, title_tap_to_start and asset_download_ok are new
-    assert_eq!(r.names().count(), 94);
+    assert_eq!(r.names().count(), 95);
     assert!(r.def("crisis_team_name").is_none());
     for must in ["join_button", "join_button_box", "refresh_button", "current_player_count", "boss_hp", "menu_button"] {
         assert!(r.def(must).is_some(), "{must}");

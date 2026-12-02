@@ -59,6 +59,20 @@ different unrecognised one, `manual_<n>.png` on Ctrl+Shift+P, each with a `.log`
 `debug/steps/` screenshots and makes them test fixtures, so a region change is checked at every
 resolution at once.
 
+The screen test: `link_raid_automation check-screens recon --phone --safe 110` reads every
+screenshot in the folders (and sub-folders) and fails on any that doesn't read as the screen it is:
+the file name (`HOST_SCREEN.png`, `HOST_SCREEN__2.png`) or a `labels.txt` line `<file> <STATE>` in
+its folder for the `unknown_`/`manual_` ones. Run it after every region change. On Linux the same
+check runs with `state_image` (Tesseract).
+
+What the 20:9 / 22:9 recon (2026-12-02) showed: the host screen's right panel is anchored at 3/4
+of the width, not the middle (round_box and the other host-screen regions: `ax = 0.75`, with a
+`mobile_dx` that keeps their 2340x1080 position); the hub was never recognised on phones (v1 read
+"Quests" in crys_retry_box, which now sits on the result panel), so `home_quests_box` reads the
+hub's "Party Quests" labels as the last check; a full lobby needs a confident "10" (flower art and
+battle screens read as 1 / 0 at ~0.55). Still open: PLAY_HOST_SCREEN's Skip at 22:9 (needs a
+2340x1080 PLAY_HOST_SCREEN shot to compare).
+
 Without a phone at hand: `link_raid_automation state --phone --image shot.png --debug` runs the
 screen check on a saved screenshot (from `link_raid_automation screenshot --phone`) with Windows OCR
 and prints every read. On Linux, where there is no Windows OCR,

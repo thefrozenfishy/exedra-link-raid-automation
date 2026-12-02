@@ -416,6 +416,18 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(v)
     }
 
+    /// [`Self::nrs`], but 0 unless every glyph matched a digit with at least `min` confidence.
+    fn nrs_min(&mut self, name: &str, min: f32) -> PResult<u32> {
+        let layout = self.layout;
+        let r = self.rect(name);
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        let sure = !d.unsure && d.glyphs.iter().all(|(g, s)| g.is_some() && *s >= min);
+        let v = if sure { d.value().unwrap_or(0) } else { 0 };
+        self.debug(format!("For {name} found {v} (min {min}: {:?})", d.glyphs));
+        Ok(v)
+    }
+
     /// v1 `get_nrs_in_img(..., bright_range=(lo, hi))`: digits whose gray value is in a range.
     fn nrs_bright(&mut self, name: &str, lo: u8, hi: u8) -> PResult<u32> {
         let layout = self.layout;
@@ -871,7 +883,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if has(&jb, "retry") {
             return Ok(if self.sa_retry_count < 10 { SaRetry } else { SaExit });
         }
-        if self.nrs("current_player_count")? >= 10 {
+        // [APPROXIMATION] only a confident "10": at 22:9 the crys element screen's flower art
+        // read as 1 / 0 at 0.51 / 0.58 here (real counts score 0.88+), and it was taken for a
+        // full lobby
+        if self.nrs_min("current_player_count", FULL_LOBBY_MIN_SCORE)? >= 10 {
             return Ok(TopJoinIsFull);
         }
         if jb.contains("j01n") {
@@ -1029,6 +1044,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.debug(format!("Current play mode v={v:.2}"));
         if 0.3 < v && v < 0.6 && self.text01("current_play_mode")?.contains("aut") {
             return Ok(BattleOnManual);
+        }
+        // the hub, where v1's "Quests" read in crys_retry_box misses on phones (see regions.toml);
+        // last, so the reads before it stay in v1's order
+        let hub = self.text("home_quests_box")?;
+        if hub.contains("ques") && hub.contains("party") {
+            return Ok(HomeScreen);
         }
         Ok(NoAction)
     }
@@ -1362,6 +1383,9 @@ pub fn has(t: &str, word: &str) -> bool {
 }
 
 /// v1 state names (`CurrentState.X.name`), for logs.
+/// Digit confidence a full-lobby "10" needs (see `current_state`).
+const FULL_LOBBY_MIN_SCORE: f32 = 0.75;
+
 pub fn state_name(s: State) -> &'static str {
     use State::*;
     match s {

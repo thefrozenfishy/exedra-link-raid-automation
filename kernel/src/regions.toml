@@ -136,6 +136,10 @@ rect = [0.4, 0.45, 0.6, 0.55]
 
 [games_until_daily_bonus]
 rect = [0.74, 0.76, 0.755, 0.81]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [battle_already_ended_ok]
 point = [0.5, 0.77]
@@ -247,9 +251,17 @@ verified = true
 
 [round_box]
 rect = [0.54, 0.5, 0.66, 0.55]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [host_button]
 point = [0.73, 0.85]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [can_host_box]
 rect = [0.32, 0.87, 0.43, 0.92]
@@ -265,21 +277,45 @@ rect = [0.4, 0.9, 0.6, 1.0]
 
 [host_difficulty]
 rect = [0.73, 0.15, 0.82, 0.2]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [host_decrement]
 point = [0.64, 0.19]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [host_ex_label]
 rect = [0.68, 0.14, 0.8, 0.2]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [host_ex_exit]
 point = [0.569, 0.17]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [host_ex_enter]
 point = [0.915, 0.172]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [host_increment]
 point = [0.84, 0.19]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [crys_result_box]
 rect = [0.65, 0.3, 0.85, 0.4]
@@ -370,6 +406,10 @@ rect = [0.61, 0.56, 0.65, 0.61]
 
 [host_button_colour]
 rect = [0.8, 0.86, 0.82, 0.91]
+# host screen panel: anchored at 3/4 of the width (22:9 and 20:9 shots, 2026-12-02);
+# mobile_dx keeps the 2340x1080 position it was checked at, PC 16:9 is unchanged
+ax = 0.75
+mobile_dx = -50.0
 
 [screen]
 rect = [0.0, 0.0, 1.0, 1.0]
@@ -408,3 +448,12 @@ point = [0.6667, 0.75]
 ax = 0.0
 
 # current_difficulty: x depends on the boss name width, see Regions::current_difficulty(offset).
+
+[home_quests_box]
+# the hub's "Party" and "Quests" labels (HOME_SCREEN; the quests menu shows only "Quests").
+# Measured on PC 16:9 (Quests at ref x 1693, y 960) and phone 20:9 / 22:9 (x 1945 / 2075,
+# y 990): one anchor fits all three. crys_retry_box, which v1 read for this, sits on the
+# result panel's Retry button now and misses it on phones.
+rect = [0.735, 0.88, 0.95, 0.935]
+ax = 0.544
+mobile_dy = 30.0

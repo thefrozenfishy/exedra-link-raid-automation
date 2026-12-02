@@ -18,6 +18,8 @@
 //!   link_raid_automation overlay [--phone] [--image f] [out.png]   draw every region it reads
 //!   link_raid_automation check-phone                            phone connection, capture, safe area
 //!   link_raid_automation ocr <region> --image f [--phone --safe N]   how OCR reads one region, in a few variants
+//!   link_raid_automation check-screens <folder>... [--phone --safe N]   the screen test: every
+//!       screenshot must read as the screen it's named after (or labels.txt says: "<file> <STATE>")
 //!   link_raid_automation recon [--phone]   go through the screens by hand: saves each screen once
 //!       per resolution with what the bot read, to recon/<w>x<h>/ (Ctrl+Shift+P: save this one too)
 //!   --regions <override.toml>   move regions without rebuilding
@@ -74,7 +76,7 @@ pub struct Args {
     console: bool,
 }
 
-const COMMANDS: [&str; 6] = ["state", "screenshot", "overlay", "check-phone", "ocr", "recon"];
+const COMMANDS: [&str; 7] = ["state", "screenshot", "overlay", "check-phone", "ocr", "recon", "check-screens"];
 
 fn parse_args() -> Result<Args, String> {
     parse_args_from(std::env::args().skip(1).collect())
@@ -896,6 +898,7 @@ fn main() {
         Some("check-phone") => cmd_check_phone(&a),
         Some("ocr") => cmd_ocr(&a),
         Some("recon") => recon::cmd_recon(&a),
+        Some("check-screens") => recon::cmd_check_screens(&a),
         Some(c) => Err(format!("unknown command {c}")),
     });
     if let Err(e) = r {

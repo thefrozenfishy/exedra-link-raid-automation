@@ -163,6 +163,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn labels() {
+        let mut l = std::collections::HashMap::new();
+        l.insert("manual_1.png".to_string(), "CRYS_SELECT_SCREEN".to_string());
+        assert_eq!(expected(&l, "manual_1.png").as_deref(), Some("CRYS_SELECT_SCREEN"));
+        assert_eq!(expected(&l, "HOST_SCREEN__2.png").as_deref(), Some("HOST_SCREEN"));
+        assert_eq!(expected(&l, "NO_ACTION.png").as_deref(), Some("NO_ACTION"));
+        assert_eq!(expected(&l, "unknown_3.png"), None);
+    }
+
+    #[test]
     fn thumbs() {
         let grey = Frame::new(64, 36, vec![100; 64 * 36 * 4]);
         let mut half = grey.clone();
@@ -172,4 +182,88 @@ mod tests {
         assert_eq!(diff(&thumb(&grey), &thumb(&grey.clone())), 0);
         assert!(diff(&thumb(&grey), &thumb(&half)) > SAME_SCREEN);
     }
+}
+
+// ------------------------------------------------------------------ the screen test
+
+/// Every state name the bot can answer, for telling a labelled file from `unknown_3.png`.
+fn is_state_name(s: &str) -> bool {
+    s.chars().all(|c| c.is_ascii_uppercase() || c == '_') && s.len() > 3
+}
+
+/// The screen a screenshot should read as: `labels.txt` in its folder ("<file> <STATE>" lines,
+/// `#` comments), else the file name up to `__` (`HOST_SCREEN.png`, `HOST_SCREEN__2.png`).
+fn expected(labels: &std::collections::HashMap<String, String>, file: &str) -> Option<String> {
+    if let Some(l) = labels.get(file) {
+        return Some(l.clone());
+    }
+    let stem = file.trim_end_matches(".png");
+    let stem = stem.split("__").next().unwrap_or(stem);
+    is_state_name(stem).then(|| stem.to_string())
+}
+
+fn read_labels(dir: &std::path::Path) -> std::collections::HashMap<String, String> {
+    let src = std::fs::read_to_string(dir.join("labels.txt")).unwrap_or_default();
+    src.lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .filter_map(|l| l.split_once(char::is_whitespace))
+        .map(|(f, s)| (f.trim().to_string(), s.trim().to_string()))
+        .collect()
+}
+
+/// `check-screens <folder>...`: read every screenshot (also in sub-folders, e.g. recon/) and
+/// compare with the screen it should be. Exit code 1 when any is wrong.
+pub fn cmd_check_screens(a: &Args) -> Result<(), String> {
+    if a.pos.is_empty() {
+        return Err("usage: check-screens <folder>... [--phone --safe N]".into());
+    }
+    let mut dirs: Vec<PathBuf> = a.pos.iter().map(PathBuf::from).collect();
+    let mut files = vec![];
+    while let Some(d) = dirs.pop() {
+        let mut entries: Vec<_> = std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))?.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for p in entries {
+            if p.is_dir() {
+                dirs.push(p);
+            } else if p.extension().is_some_and(|x| x == "png") {
+                files.push(p);
+            }
+        }
+    }
+    files.sort();
+    let mut settings = load_settings(&a.settings).unwrap_or_default();
+    if settings.resolve().is_err() {
+        settings = Settings::default();
+    }
+    let regions = regions(a)?;
+    let (mut ok, mut wrong, mut skipped) = (0, 0, 0);
+    let mut labels_for: std::collections::HashMap<PathBuf, std::collections::HashMap<String, String>> = Default::default();
+    for p in files {
+        let dir = p.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
+        let labels = labels_for.entry(dir.clone()).or_insert_with(|| read_labels(&dir));
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        let Some(want) = expected(labels, &name) else {
+            skipped += 1;
+            continue;
+        };
+        let mut one = a.clone();
+        one.image = Some(p.clone());
+        let (b, layout) = backend(&one, &settings.general.exe_name)?;
+        let mut shell = new_shell(&one, b, layout, false, true)?;
+        let got = {
+            let mut bot = RaidBot::new(&mut shell, regions.clone(), settings.clone(), Lists::default(), vec![], VERSION).map_err(|e| e.to_string())?;
+            bot.current_state().map(state_name).map_err(|e| e.to_string())?
+        };
+        if got == want {
+            ok += 1;
+        } else {
+            wrong += 1;
+            println!("WRONG {}: {got}, should be {want}", p.display());
+        }
+    }
+    println!("{ok} right, {wrong} wrong, {skipped} without a label");
+    if wrong > 0 {
+        return Err(format!("{wrong} screens read wrong"));
+    }
+    Ok(())
 }
