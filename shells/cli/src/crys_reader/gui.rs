@@ -180,7 +180,7 @@ pub struct App {
     size: Vec2,
     error_shown: bool,
     /// Moved onto the game's top-left corner yet (first frame, once the scale is known).
-    placed: bool,
+    pub(crate) placed: bool,
 }
 
 fn list_files() -> Vec<(PathBuf, usize)> {
@@ -191,6 +191,11 @@ fn list_files() -> Vec<(PathBuf, usize)> {
 }
 
 impl App {
+    /// The window size it last fitted itself to (app.rs animates between the two tools' sizes).
+    pub fn size(&self) -> Vec2 {
+        self.size
+    }
+
     pub fn new(ctx: &egui::Context, args: Args) -> App {
         style(ctx);
         let shared = Arc::new(Shared {
@@ -673,7 +678,3 @@ pub fn viewport() -> egui::ViewportBuilder {
         .with_position(saved.pos.unwrap_or((40.0, 40.0)))
 }
 
-/// Where the panel was last dragged to (the app moves there when switching to the crys reader).
-pub fn saved_position() -> Option<(f32, f32)> {
-    load_saved().pos
-}

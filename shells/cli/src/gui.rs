@@ -25,7 +25,7 @@ use std::time::Duration;
 // ------------------------------------------------------------------ colours (dmg-calc style.css)
 
 const BG: Color32 = Color32::from_rgb(0x1f, 0x1f, 0x1f);
-const PANEL: Color32 = Color32::from_rgb(28, 28, 28);
+pub(crate) const PANEL: Color32 = Color32::from_rgb(28, 28, 28);
 const TEXT: Color32 = Color32::from_rgb(0xf8, 0xee, 0xd7);
 const MUTED: Color32 = Color32::from_rgb(0xc8, 0xb9, 0x9b);
 const ACCENT: Color32 = Color32::from_rgb(0xf6, 0xd4, 0x85);
@@ -33,7 +33,7 @@ const ACCENT_STRONG: Color32 = Color32::from_rgb(0xd4, 0xa8, 0x5c);
 const DANGER: Color32 = Color32::from_rgb(0xff, 0x9b, 0x8f);
 const SUCCESS: Color32 = Color32::from_rgb(0x79, 0xd5, 0xaa);
 
-fn gold(a: f32) -> Color32 {
+pub(crate) fn gold(a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(246, 214, 130, (a * 255.0) as u8)
 }
 fn white(a: f32) -> Color32 {
@@ -222,10 +222,15 @@ pub struct App {
     /// Bubble moved onto the game's top-left corner yet (first start, once the scale is known).
     placed_bubble: bool,
     /// The OuterPosition to send next frame after a mode switch.
-    move_to: Option<(f32, f32)>,
+    pub(crate) move_to: Option<(f32, f32)>,
 }
 
 impl App {
+    /// The window size it last fitted itself to (app.rs animates between the two tools' sizes).
+    pub fn size(&self) -> Vec2 {
+        self.size
+    }
+
     pub fn new(ctx: &egui::Context, args: Args) -> App {
         style(ctx);
         let shared = Arc::new(Shared {
