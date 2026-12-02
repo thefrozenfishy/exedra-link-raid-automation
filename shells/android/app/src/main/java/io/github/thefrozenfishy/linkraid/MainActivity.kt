@@ -64,7 +64,16 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // the crys reader's panel is for over the game: not on top of the app itself
+        val crys = ToolService.instance?.crys
+        if (crys != null && !crys.running) crys.hideOverlay()
         build()
+    }
+
+    /** Leaving the app in crys mode (to the game): its panel comes up, ready to Start. */
+    override fun onStop() {
+        super.onStop()
+        if (ToolService.mode(this) == ToolService.Mode.CRYS) ToolService.instance?.crys?.showOverlay()
     }
 
     private fun dp(v: Int) = Look.dp(this, v)

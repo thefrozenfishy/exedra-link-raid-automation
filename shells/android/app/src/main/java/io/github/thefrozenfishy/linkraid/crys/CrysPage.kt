@@ -86,12 +86,7 @@ class CrysPage(
         card("1. Setup") {
             if (serviceEnabled()) {
                 para("✓ Accessibility service is on.", p.success)
-                if (ToolService.instance?.crys?.overlayShown == false) {
-                    para("The panel is closed.", p.muted)
-                    action("Show the panel") { ToolService.instance?.crys?.showOverlay() }
-                } else {
-                    para("The panel sits in the top-left corner of the screen. Start shrinks it to a bubble you can drag along the edges; drag the bubble onto ✕ at the bottom to close it.", p.muted, 13f)
-                }
+                para("The panel comes up in the top-left corner over the game once you leave this app (or use Open the game below). Start shrinks it to a bubble you can drag along the edges; drag the bubble onto ✕ at the bottom to close it.", p.muted, 13f)
             } else {
                 para("✗ Turn on the accessibility service. It takes the screenshots and does the taps while you watch; it only acts when you press Start.", p.danger)
                 action("Open accessibility settings", accent = true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -152,7 +147,7 @@ class CrysPage(
 
         card("3. Run") {
             para("Open the game, go to any kioku's Crystalis tab (remove filters if you want all kioku, crys sorted gold first), " +
-                "then press Start on the panel. Pause and Stop are there too; progress is saved after every kioku.", p.muted, 13f)
+                "then press Start Crys Reader on the panel. Pause and Stop are there too; progress is saved after every kioku.", p.muted, 13f)
             action("Open the game", accent = true) {
                 ToolService.instance?.crys?.showOverlay()
                 openGame()

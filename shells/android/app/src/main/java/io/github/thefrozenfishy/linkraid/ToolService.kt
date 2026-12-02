@@ -27,8 +27,7 @@ class ToolService : AccessibilityService() {
         crys = CrysOverlay(this)
         instance = this
         installCrashLog()
-        // the crys reader's panel is up whenever the service is (its Start is on the panel)
-        if (mode(this) == Mode.CRYS) crys.showOverlay()
+        // the crys reader's panel comes up when the app is left for the game (MainActivity.onStop)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -45,13 +44,13 @@ class ToolService : AccessibilityService() {
     /** True while either tool is running. */
     val running: Boolean get() = (::raid.isInitialized && raid.running) || (::crys.isInitialized && crys.running)
 
-    /** The app switched tools: show that tool's overlay, hide the other one's (when idle). */
+    /**
+     * The app switched tools: hide the other one's overlay (when idle). The crys reader's panel
+     * itself only comes up once the app is left for the game, not over the app.
+     */
     fun modeChanged(m: Mode) {
         when (m) {
-            Mode.CRYS -> {
-                if (!raid.running) raid.hideOverlay()
-                crys.showOverlay()
-            }
+            Mode.CRYS -> if (!raid.running) raid.hideOverlay()
             Mode.RAID -> if (!crys.running) crys.hideOverlay()
         }
     }
