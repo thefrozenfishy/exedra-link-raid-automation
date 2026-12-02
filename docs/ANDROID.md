@@ -22,10 +22,10 @@ build artifact only on `dev`.
 5. Gold drops, EX drops and the daily reward (when turned on) are saved in **Pictures/LinkRaid**.
 6. Something wrong: **Share latest log** in the app (the last 5 runs are kept).
 
-Not on Android: reading crys when out of QP (use the app's Crys Reader tab), the game window name.
+Not on Android: reading crys when out of QP (switch the app to the crys reader), the game window name.
 
-The **Crys Reader** tab at the top switches the app to the crys reader (README, "Crys reader");
-the app opens in the tab used last.
+**Crys Reader** under "Other tool" at the bottom of the page switches the app to the crys reader
+(README, "Crys reader"); the app opens in the tool used last.
 
 ## How it works
 

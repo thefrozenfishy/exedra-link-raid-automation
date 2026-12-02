@@ -441,9 +441,6 @@ impl App {
                 if running && small_button(ui, "—").on_hover_text("Shrink to the bubble").clicked() {
                     self.set_bubble(&ctx, true);
                 }
-                if !running && small_button(ui, "Crys Reader").on_hover_text("Switch to the crys reader").clicked() {
-                    self.switch = true;
-                }
             });
         });
         if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
@@ -464,6 +461,10 @@ impl App {
                 if ui.add(b).clicked() {
                     self.page = p;
                 }
+            }
+            // the app's other tool, set apart from this one's pages
+            if other_tool(ui, "Crys Reader", "Reads every kioku's crystalis, levels and ascension for the Toolbox") {
+                self.switch = true;
             }
         });
     }
@@ -645,7 +646,7 @@ impl App {
         let problems = self.problems();
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled_ui(problems.is_empty(), |ui| accent_button(ui, "Start")).inner.clicked() {
+                if ui.add_enabled_ui(problems.is_empty(), |ui| accent_button(ui, "Start Link Raid")).inner.clicked() {
                     self.start(&ctx);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -738,6 +739,23 @@ impl App {
 }
 
 /// Open a web page in the default browser.
+/// Below a line, under a small "OTHER TOOL" heading: the app's other tool as a menu entry. True
+/// when it was clicked (the app then swaps to it in the same window).
+pub fn other_tool(ui: &mut egui::Ui, name: &str, what: &str) -> bool {
+    ui.add_space(8.0);
+    ui.separator();
+    ui.add_space(2.0);
+    ui.label(RichText::new("OTHER TOOL").color(MUTED).size(10.5).strong());
+    let b = egui::Button::new(RichText::new(format!("{name}  ›")).color(TEXT).size(14.0))
+        .fill(Color32::TRANSPARENT)
+        .stroke(Stroke::new(1.0, gold(0.28)))
+        .corner_radius(CornerRadius::same(12))
+        .min_size(Vec2::new(ui.available_width(), 32.0));
+    let r = ui.add(b).on_hover_text(what);
+    ui.label(RichText::new(what).color(MUTED).size(11.0));
+    r.clicked()
+}
+
 /// "A new version is available": a gold bar under the header that opens the release page.
 pub fn update_banner(ui: &mut egui::Ui, latest: &str, url: &str) {
     let r = egui::Frame::new()

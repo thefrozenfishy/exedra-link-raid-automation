@@ -14,7 +14,7 @@ shells/cli/      link_raid_automation.exe: app.rs opens the bot's settings app (
                  crys reader's overlay (crys_reader/gui.rs) in one window, whichever was used last;
                  `link_raid_automation crys ...` is the crys reader's command line. window.rs,
                  winocr.rs and adb.rs serve both.
-shells/android/  one app: MainActivity with a Link Raid / Crys Reader tab, one accessibility
+shells/android/  one app: MainActivity draws either tool's page (the other under "Other tool"), one accessibility
                  service (ToolService) with an overlay per tool (RaidOverlay, crys/CrysOverlay),
                  and liblra_android.so (rust/: the bot's JNI in lib.rs, the reader's in crys.rs).
 ```

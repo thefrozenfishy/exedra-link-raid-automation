@@ -354,7 +354,7 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
             setTextColor(p.accent)
             setPadding(0, dp(2), 0, dp(6))
         }
-        primary = button("Start", accent = true) { onPrimary() }
+        primary = button("Start Crys Reader", accent = true) { onPrimary() }
         stop = button("Stop") {
             CrysNative.stop()
             status.text = "Stopping after this step..."
@@ -466,7 +466,7 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
         when (s) {
             State.IDLE -> {
                 status.text = text ?: "Open a kioku's Crystalis tab, then Start"
-                primary.text = "Start"
+                primary.text = "Start Crys Reader"
                 stop.visibility = View.GONE
                 openApp.visibility = View.VISIBLE
             }

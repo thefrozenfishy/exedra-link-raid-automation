@@ -355,9 +355,6 @@ impl App {
                 if small_button(ui, "—").on_hover_text("Shrink to a bubble").clicked() {
                     self.set_bubble(&ctx, true);
                 }
-                if !running && small_button(ui, "Link Raid").on_hover_text("Switch to the link raid bot").clicked() {
-                    self.switch = true;
-                }
             });
         });
         if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
@@ -404,11 +401,14 @@ impl App {
 
         ui.add_space(6.0);
         ui.vertical_centered_justified(|ui| {
-            if accent_button(ui, "Start").clicked() {
+            if accent_button(ui, "Start Crys Reader").clicked() {
                 self.start(&ctx);
             }
         });
         ui.label(RichText::new("Ctrl+Shift+Q stops a run too. Progress is saved after every kioku.").color(MUTED).size(11.5));
+        if crate::gui::other_tool(ui, "Link Raid", "Plays link raid and farms crys for you") {
+            self.switch = true;
+        }
     }
 
     /// "Remove kioku…": drop some kioku from the file so continuing it reads them again.

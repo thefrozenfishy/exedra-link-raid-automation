@@ -7,8 +7,8 @@ Tower floor and retry Score Attack stages. Works on Windows and on Android phone
 It also has the **crys reader** (formerly its own tool, exedra-crys-reader): it reads the
 crystalis, levels and ascension of every kioku into a file for
 [TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys). Switch
-between the two with the **Crys Reader** / **Link Raid** button in the app's header (Windows) or
-the tabs at the top (Android); the app opens in the one you used last. See [Crys reader](#crys-reader).
+between the two under **Other tool** at the bottom of the app's menu (Windows) or page
+(Android); the app opens in the one you used last. See [Crys reader](#crys-reader).
 
 Download from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases):
 `link_raid_automation-v<N>.exe` for Windows, `link_raid_automation-v<N>.apk` for Android.
@@ -21,7 +21,7 @@ Nothing else needs to be installed (no Tesseract any more).
 2. Start the exe. The app shows every setting on a few pages (see [Settings](#settings)); they
    are saved as you change them, in `link-raid-automation-settings.ini` next to the exe (the same
    file as the old version, so your settings carry over).
-3. Press **Start**. The app shrinks to a small round bubble on top of the game: a spinner while
+3. Press **Start Link Raid**. The app shrinks to a small round bubble on top of the game: a spinner while
    it runs, pause bars when paused. Click the bubble to see the current screen and the log, and to
    pause or stop. Drag the app or the bubble anywhere; both remember where you put them.
 4. Hotkeys, at any time: `Ctrl+Shift+Q` stop, `Ctrl+Shift+E` pause / resume,
@@ -38,7 +38,7 @@ Android 11 or newer.
    takes the screenshots and does the taps). If the switch is greyed out ("Restricted setting"):
    App info → ⋮ → **Allow restricted settings**, then turn it on.
 3. Set it up under "2. Settings" (the same settings as on Windows).
-4. **Start** opens the game and starts playing. A small bubble at the edge shows it is running;
+4. **Start Link Raid** opens the game and starts playing. A small bubble at the edge shows it is running;
    tap it to pause, stop or get back to the app. Drag it onto the **✕** at the bottom to stop.
 5. Screenshots of gold drops, EX drops and daily rewards (when turned on) are saved in
    Pictures/LinkRaid.
@@ -87,7 +87,7 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
 * **Read all crys when out of QP** (Windows): runs the [crys reader](#crys-reader) (built in)
   before swapping. Send the result to the
   [Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys) from the
-  crys reader. On a phone, use the app's crys reader tab.
+  crys reader. On a phone, switch the app to the crys reader (Other tool).
 
 ### Other
 
@@ -115,10 +115,11 @@ Before you start (both):
 ### Windows
 
 1. Run the game in a 16:9 window and open a kioku page as above.
-2. Start the exe and press **Crys Reader** in the header (it opens there next time). A small
+2. Start the exe and pick **Crys Reader** under Other tool, below the menu (it opens there next
+   time). A small
    panel sits on top of the game (drag it anywhere): pick the output (a new file, or continue
    one: it skips kioku already in it), whether to read crys or only levels, and the speed, then
-   press **Start**.
+   press **Start Crys Reader**.
 3. The panel shrinks to a round bubble showing how many kioku it has read; click it for Pause /
    Stop. **Ctrl+Shift+Q** also stops.
 4. When it's done, press **Send to Toolbox**: the Toolbox opens in your browser with the reading
@@ -135,11 +136,11 @@ Before you start (both):
 
 ### Android
 
-1. In the app, pick the **Crys Reader** tab (the accessibility service from "1. Setup" is the
-   same one the link raid bot uses).
+1. In the app, pick **Crys Reader** under Other tool at the bottom of the page (the
+   accessibility service from "1. Setup" is the same one the link raid bot uses).
 2. Pick the output (a new file or continue one), whether to read crys or only levels, and the
    speed (Slow if animations get cut off on your phone).
-3. Open the game on a kioku page as above and press **Start** on the small panel in the top-left
+3. Open the game on a kioku page as above and press **Start Crys Reader** on the small panel in the top-left
    corner. It shrinks to a bubble showing how many kioku it has read; tap it for Pause / Stop.
    Drag the bubble onto the **✕** at the bottom to close it ("Open the game" brings it back).
 4. When it's done, **Open app** on the panel, then **Send to Toolbox** under the file. **Share** /

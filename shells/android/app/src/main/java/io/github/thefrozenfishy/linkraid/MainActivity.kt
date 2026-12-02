@@ -154,27 +154,35 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ the page
 
-    /** "Link Raid | Crys Reader": which tool the page (and the overlay over the game) is for. */
-    private fun modeTabs(current: ToolService.Mode) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(4))
+    /**
+     * The app's other tool, below a line under a small "OTHER TOOL" heading, at the end of the
+     * page: switches the page (and the overlay over the game) to it. Remembered.
+     */
+    private fun otherTool(current: ToolService.Mode) {
+        val (name, what, m) = if (current == ToolService.Mode.RAID) {
+            Triple("Crys Reader", "Reads every kioku's crystalis, levels and ascension for the Toolbox.", ToolService.Mode.CRYS)
+        } else {
+            Triple("Link Raid", "Plays link raid and farms crys for you.", ToolService.Mode.RAID)
         }
-        for ((label, m) in listOf("Link Raid" to ToolService.Mode.RAID, "Crys Reader" to ToolService.Mode.CRYS)) {
-            row.addView(Look.button(this, p, label, accent = m == current, small = true) {
-                if (m == current) return@button
-                if (ToolService.instance?.running == true) {
-                    Toast.makeText(this, "Stop the running tool first", Toast.LENGTH_SHORT).show()
-                    return@button
-                }
-                ToolService.setMode(this, m)
-                build()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
-                if (m != current) setTextColor(p.muted)
-            })
-        }
-        root.addView(row)
+        root.addView(View(this).apply {
+            setBackgroundColor(p.borderStrong)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                topMargin = dp(20)
+                bottomMargin = dp(10)
+            }
+        })
+        root.addView(Look.text(this, p, "OTHER TOOL", 11f, p.muted, bold = true).apply { letterSpacing = 0.1f })
+        root.addView(Look.button(this, p, "$name  ›", accent = false) {
+            if (ToolService.instance?.running == true) {
+                Toast.makeText(this, "Stop the running tool first", Toast.LENGTH_SHORT).show()
+                return@button
+            }
+            ToolService.setMode(this, m)
+            build()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        })
+        root.addView(Look.text(this, p, what, 13f, p.muted).apply { setPadding(0, dp(4), 0, 0) })
     }
 
     private fun build() {
@@ -184,15 +192,16 @@ class MainActivity : Activity() {
         startButton = null
         communityView = null
         root.removeAllViews()
-        root.addView(Look.text(this, p, getString(R.string.app_name), 26f, p.accent, bold = true))
+        val mode = ToolService.mode(this)
+        val title = if (mode == ToolService.Mode.CRYS) "Crys Reader" else getString(R.string.app_name)
+        root.addView(Look.text(this, p, title, 26f, p.accent, bold = true))
         screenWarning()
         bannerSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(bannerSlot)
         showUpdateBanner()
-        val mode = ToolService.mode(this)
-        modeTabs(mode)
         if (mode == ToolService.Mode.CRYS) {
             CrysPage(this, root, p) { build() }.build()
+            otherTool(mode)
             return
         }
         root.addView(Look.text(this, p, "Plays link raid and farms crys for you, like the PC version.", 14f, p.muted)
@@ -229,7 +238,7 @@ class MainActivity : Activity() {
             } else {
                 para("Start opens the game and plays from whatever screen it is on. A small bubble shows it is running: " +
                     "tap it for the current screen, Pause / Stop and a way back here. Drag it onto ✕ at the bottom to stop.", p.muted, 13f)
-                startButton = action("Start", accent = true) { start() }
+                startButton = action("Start Link Raid", accent = true) { start() }
                 problemView = para("", p.danger, 13f)
                 refreshProblems()
             }
@@ -246,6 +255,7 @@ class MainActivity : Activity() {
             para("Gold drops, EX drops and daily rewards (when turned on) are saved in Pictures/LinkRaid.", p.muted, 13f)
             action("Share the settings file") { Store.share(this@MainActivity, Store.settingsFile(this@MainActivity)) }
         }
+        otherTool(mode)
     }
 
     private fun refreshProblems() {
