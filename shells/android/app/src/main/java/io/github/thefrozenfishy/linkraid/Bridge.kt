@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class Bridge(
     private val service: AccessibilityService,
+    /** Makes the bot's overlay touch-transparent (true) or not around each gesture. */
+    private val passThrough: (Boolean) -> Unit,
     /** Info/warn/error lines, for the panel. */
     private val onInfo: (Int, String) -> Unit,
 ) {
@@ -105,12 +107,11 @@ class Bridge(
 
     /** Gestures pass through the overlay (it must never swallow the reader's own taps). */
     private fun gesture(path: Path, durationMs: Long): Boolean {
-        val overlay = service as? RaidService
-        overlay?.passThrough(true)
+        passThrough(true)
         try {
             return dispatch(path, durationMs)
         } finally {
-            overlay?.passThrough(false)
+            passThrough(false)
         }
     }
 

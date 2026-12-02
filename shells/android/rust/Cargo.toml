@@ -2,7 +2,7 @@
 name = "lra-android"
 version = "0.1.0"
 edition = "2021"
-description = "JNI bridge: runs the link raid bot (lra-kernel) inside the Android app (liblra_android.so)."
+description = "JNI bridge: runs the link raid bot (lra-kernel) and the crys reader (crys-kernel) inside the Android app (liblra_android.so)."
 
 [lib]
 name = "lra_android"
@@ -10,5 +10,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 lra-kernel = { path = "../../../kernel" }
+crys-kernel = { path = "../../../crys" }
 jni = "0.21"
 serde_json = "1"

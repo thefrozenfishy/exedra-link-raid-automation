@@ -1,6 +1,6 @@
 # Copy this over .github/workflows/release.yml (it replaces the PyInstaller build).
 # Builds link_raid_automation.exe (Windows) and link_raid_automation.apk (Android) from the Rust
-# code (kernel/, shells/) on every push that touches it. Same logic as the crys reader:
+# code (core/, kernel/, crys/, shells/) on every push that touches it. Same logic as the old crys reader:
 #   main: publishes both in one GitHub release (tag version-<run number>, files
 #         link_raid_automation-v<N>.exe / .apk, the same naming as the old Python releases, so the
 #         update check keeps working). The exe is released even if the APK build fails.
@@ -11,7 +11,7 @@ name: Build and Release
 on:
   push:
     branches: [main, dev]
-    paths: ["kernel/**", "shells/**", "Cargo.toml", "Cargo.lock", "icon.ico", ".github/workflows/release.yml"]
+    paths: ["core/**", "kernel/**", "crys/**", "shells/**", "Cargo.toml", "Cargo.lock", "icon.ico", ".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
-        run: cargo test -p lra-kernel -p lra-android
+        run: cargo test -p exedra-core -p lra-kernel -p crys-kernel -p lra-android -p link-raid-automation
       - name: Set version
         if: github.ref == 'refs/heads/main'
         shell: pwsh

@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Every line the bot logs (debug included) goes to files/logs/run-<time>.txt, flushed per line,
+ * Every line a run logs (debug included) goes to files/logs/run-<time>.txt, flushed per line,
  * so the log survives a crash and can be shared from the app without adb. Keeps the last 5 runs.
  */
 object RunLog {
@@ -22,12 +22,13 @@ object RunLog {
     fun latest(ctx: Context): File? = dir(ctx).listFiles()?.filter { it.name.startsWith("run-") }?.maxByOrNull { it.name }
 
     @Synchronized
+    /** [header]: the tool and its version, e.g. "Crys Reader apk-dev-40". */
     fun start(ctx: Context, header: String) {
         close()
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
         val f = File(dir(ctx), "run-$stamp.txt")
         writer = FileWriter(f, true)
-        line("I", "Link Raid Automation $header, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
+        line("I", "$header, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
         // keep the newest 5
         dir(ctx).listFiles()?.filter { it.name.startsWith("run-") }?.sortedByDescending { it.name }?.drop(5)?.forEach { it.delete() }
     }

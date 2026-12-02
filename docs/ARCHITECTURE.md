@@ -1,10 +1,29 @@
-# Link raid automation: Rust port (in progress)
+# Link raid automation: architecture
 
-`kernel/` (`lra-kernel`) holds the link raid tool's logic in Rust so it can later run in both a
-Windows exe and an Android app, like the crys reader already does (exedra-crys-reader: same layout
-model, `shells/cli` exe, `shells/android` app). The two kernels are separate on purpose: each only
-contains what its tool uses, and the shared ideas (layout, digits, swipes, waiting) are compared by
-hand when one of them changes.
+One repo, one exe and one APK for two tools: the link raid bot and the crys reader (which used to
+be exedra-crys-reader; its history was merged in).
+
+```
+core/            exedra-core: what both tools share. Screen layout (Unity safe-area anchors),
+                 named regions, frames and colours, image ops, digit templates, the Platform
+                 interface a shell implements, phone swipes (list_swipes, phone_swipes).
+kernel/          lra-kernel: the link raid bot (raid.rs), its regions.toml, settings, form,
+                 colour rules and name matching. Re-exports core under its old paths.
+crys/            crys-kernel: the crys reader (crys.rs), regions_crys.toml, crys names.
+shells/cli/      link_raid_automation.exe: app.rs opens the bot's settings app (gui.rs) or the
+                 crys reader's overlay (crys_reader/gui.rs) in one window, whichever was used last;
+                 `link_raid_automation crys ...` is the crys reader's command line. window.rs,
+                 winocr.rs and adb.rs serve both.
+shells/android/  one app: MainActivity with a Link Raid / Crys Reader tab, one accessibility
+                 service (ToolService) with an overlay per tool (RaidOverlay, crys/CrysOverlay),
+                 and liblra_android.so (rust/: the bot's JNI in lib.rs, the reader's in crys.rs).
+```
+
+Each tool keeps its own settings: `link-raid-automation-settings.ini` (+ friends.txt, hates.txt)
+and `crys_reader_settings.json`. The crys reader's own docs from before the merge are in
+`docs/crys/` (TESTING.md, ARCHITECTURE.md, ANDROID.md).
+
+## The link raid kernel
 
 What's here so far (`cargo test` green):
 

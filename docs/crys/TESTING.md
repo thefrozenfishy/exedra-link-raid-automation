@@ -1,5 +1,10 @@
 # Testing the Rust crys reader
 
+> From exedra-crys-reader, before it was merged into this repo (2026-12): file names here
+> (`crys_reader.exe`, `kernel/`, `libcrys_android.so`, `CrysService`) are now
+> `link_raid_automation.exe crys`, `crys/`, `liblra_android.so` and `crys/CrysOverlay`. See
+> docs/ARCHITECTURE.md for the current layout.
+
 `crys_reader.exe` (built from `shells/cli`) replaced the Python reader on 2026-11-28: same usage,
 same output file format, plus a phone mode. PC is verified; the phone is next.
 

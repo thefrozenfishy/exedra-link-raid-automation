@@ -15,6 +15,10 @@
 //!   log(level: Int, msg: String)    0 debug, 1 info, 2 warn, 3 error
 //!   saveImage(rgba: ByteArray, w: Int, h: Int, tag: String)   gold drops etc. -> Pictures
 //!   httpGet(url: String): String?
+//!
+//! The crys reader (the app's other mode) has its own entry points in [`crys`].
+
+pub mod crys;
 
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jstring, JNI_TRUE};
@@ -393,7 +397,8 @@ fn kind_json(k: Kind) -> Value {
         Kind::Diff => json!({"type": "level"}),
         Kind::OptDiff => json!({"type": "level", "optional": true}),
         Kind::DiffList => json!({"type": "levels"}),
-        Kind::Choice(o) => json!({"type": "choice", "options": o}),
+        // the elements are shown as their icons (res/drawable-nodpi/element_<name>.png)
+        Kind::Choice(o) => json!({"type": "choice", "options": o, "icons": std::ptr::eq(o, form::ELEMENTS)}),
         Kind::Speed => json!({"type": "speed"}),
     }
 }

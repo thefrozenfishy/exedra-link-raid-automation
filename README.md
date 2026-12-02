@@ -4,6 +4,12 @@ Plays link raid for you: hosts whenever it can, otherwise joins the first battle
 It can also swap to crys farming when LP runs out (and back when QP runs out), play the next
 Tower floor and retry Score Attack stages. Works on Windows and on Android phones.
 
+It also has the **crys reader** (formerly its own tool, exedra-crys-reader): it reads the
+crystalis, levels and ascension of every kioku into a file for
+[TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys). Switch
+between the two with the **Crys Reader** / **Link Raid** button in the app's header (Windows) or
+the tabs at the top (Android); the app opens in the one you used last. See [Crys reader](#crys-reader).
+
 Download from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases):
 `link_raid_automation-v<N>.exe` for Windows, `link_raid_automation-v<N>.apk` for Android.
 Nothing else needs to be installed (no Tesseract any more).
@@ -78,11 +84,10 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
 * **Team** and **Element** (`flame`, `aqua`, `forest`, `light`, `dark` or `void`) for crys farming.
 * **Refill QP**: use 8 cubes to refill QP once a day.
 * **Screenshot EX drops / gold drops**.
-* **Read all crys when out of QP** (Windows): runs the
-  [crys reader](https://github.com/thefrozenfishy/exedra-crys-reader) before swapping. Put
-  `crys_reader.exe` in the same folder. Send the result to the
+* **Read all crys when out of QP** (Windows): runs the [crys reader](#crys-reader) (built in)
+  before swapping. Send the result to the
   [Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys) from the
-  crys reader. On a phone, use the crys reader app.
+  crys reader. On a phone, use the app's crys reader tab.
 
 ### Other
 
@@ -93,6 +98,53 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
   `debug/steps/<resolution>/<screen name>.png` (on a phone: Pictures/LinkRaid/debug/steps),
   replaced every run, so it stays small. `NO_ACTION.png` is the last screen it got stuck on.
 * **Game window name** (Windows): change it if you renamed the game or use an emulator.
+
+## Crys reader
+
+Reads the crystalis, levels and ascension of every kioku into `my_crys*.json`, which you send to
+[TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys).
+
+Before you start (both):
+
+- Open any kioku's page in the game. ![on the kioku screen](docs/crys/images/kioku.png)
+- Sort the crys with gold at the top. ![like this](docs/crys/images/crys.png)
+- It reads every kioku in your current filter, so **remove filters first** if you want all of them.
+- Don't touch the game while it runs. Progress is saved after every kioku, so you can stop and
+  continue later.
+
+### Windows
+
+1. Run the game in a 16:9 window and open a kioku page as above.
+2. Start the exe and press **Crys Reader** in the header (it opens there next time). A small
+   panel sits on top of the game (drag it anywhere): pick the output (a new file, or continue
+   one: it skips kioku already in it), whether to read crys or only levels, and the speed, then
+   press **Start**.
+3. The panel shrinks to a round bubble showing how many kioku it has read; click it for Pause /
+   Stop. **Ctrl+Shift+Q** also stops.
+4. When it's done, press **Send to Toolbox**: the Toolbox opens in your browser with the reading
+   in it and shows what changed; confirm there.
+
+- To redo some kioku: pick "Continue" on that file, **Remove kioku…**, tick them, then Start.
+  **Delete this file…** removes a whole file.
+- "No English OCR language installed" (non-English Windows): Settings > Time & language >
+  Language & region > Add a language > English.
+- The game window has another title (e.g. an emulator):
+  `link_raid_automation.exe crys --target "<window title>"`.
+- To report a problem: `link_raid_automation.exe crys --debug`, and send the log from
+  `debug/logs`.
+
+### Android
+
+1. In the app, pick the **Crys Reader** tab (the accessibility service from "1. Setup" is the
+   same one the link raid bot uses).
+2. Pick the output (a new file or continue one), whether to read crys or only levels, and the
+   speed (Slow if animations get cut off on your phone).
+3. Open the game on a kioku page as above and press **Start** on the small panel in the top-left
+   corner. It shrinks to a bubble showing how many kioku it has read; tap it for Pause / Stop.
+   Drag the bubble onto the **✕** at the bottom to close it ("Open the game" brings it back).
+4. When it's done, **Open app** on the panel, then **Send to Toolbox** under the file. **Share** /
+   **Save to Downloads** give you the file itself, **Remove kioku…** drops some to read again,
+   **Delete file…** removes the whole file.
 
 ## Bug notes
 

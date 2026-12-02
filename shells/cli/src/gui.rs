@@ -463,6 +463,27 @@ impl App {
                     self.set(f.section, f.key, if on { "true" } else { "false" });
                 }
             }
+            Kind::Choice(opts) if std::ptr::eq(opts, lra_kernel::form::ELEMENTS) => {
+                // the elements as their in-game icons (same as the Toolbox's)
+                ui.label(RichText::new(f.label).size(14.0));
+                let k = cur.trim().to_lowercase();
+                ui.horizontal_wrapped(|ui| {
+                    for o in opts {
+                        let Some(tex) = element_icon(ui.ctx(), o) else { continue };
+                        let img = egui::Image::from_texture(egui::load::SizedTexture::from_handle(&tex)).fit_to_exact_size(Vec2::splat(28.0));
+                        let on = *o == k;
+                        let b = egui::Button::image(img)
+                            .fill(if on { gold(0.16) } else { Color32::TRANSPARENT })
+                            .stroke(Stroke::new(1.0, if on { ACCENT } else { Color32::TRANSPARENT }))
+                            .corner_radius(CornerRadius::same(10));
+                        let mut name = o.to_string();
+                        name[..1].make_ascii_uppercase();
+                        if ui.add(b).on_hover_text(name).clicked() {
+                            self.set(f.section, f.key, o);
+                        }
+                    }
+                });
+            }
             Kind::Choice(opts) => {
                 ui.label(RichText::new(f.label).size(14.0));
                 let k = cur.replace(' ', "").to_lowercase();
@@ -791,6 +812,28 @@ impl eframe::App for App {
             }
         }
     }
+}
+
+/// An element's icon (shells/cli/assets/elements, the Toolbox's icons), loaded once per app.
+fn element_icon(ctx: &egui::Context, element: &str) -> Option<egui::TextureHandle> {
+    let bytes: &[u8] = match element {
+        "flame" => include_bytes!("../assets/elements/flame.png"),
+        "aqua" => include_bytes!("../assets/elements/aqua.png"),
+        "forest" => include_bytes!("../assets/elements/forest.png"),
+        "light" => include_bytes!("../assets/elements/light.png"),
+        "dark" => include_bytes!("../assets/elements/dark.png"),
+        "void" => include_bytes!("../assets/elements/void.png"),
+        _ => return None,
+    };
+    let id = egui::Id::unique(("element_icon", element));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+    let t = ctx.load_texture(format!("element_{element}"), ci, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    Some(t)
 }
 
 /// The window for this tool, where it was last dragged to.

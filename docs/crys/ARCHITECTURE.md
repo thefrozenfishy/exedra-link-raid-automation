@@ -1,5 +1,10 @@
 # Architecture
 
+> From exedra-crys-reader, before it was merged into this repo (2026-12): file names here
+> (`crys_reader.exe`, `kernel/`, `libcrys_android.so`, `CrysService`) are now
+> `link_raid_automation.exe crys`, `crys/`, `liblra_android.so` and `crys/CrysOverlay`. See
+> docs/ARCHITECTURE.md for the current layout.
+
 ```
 kernel/            crys-kernel: the reader (what to read, where to tap, when the screen is ready)
 shells/cli/        crys_reader.exe: the overlay (gui.rs, egui) on the PC game window; console modes

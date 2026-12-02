@@ -174,6 +174,8 @@ pub struct App {
     files: Vec<(PathBuf, usize)>,
     saved: Saved,
     remove: Option<Vec<(String, bool)>>,
+    /// "Delete this file…" was clicked: asking before deleting the chosen file.
+    delete_ask: bool,
     file: Option<PathBuf>,
     size: Vec2,
     error_shown: bool,
@@ -215,7 +217,7 @@ impl App {
             saved.speed = args.sleep;
         }
         let files = list_files();
-        App { args, switch: false, shared, bubble: false, choice: None, files, saved, remove: None, file: None, size: Vec2::ZERO, error_shown: false, placed: false }
+        App { args, switch: false, shared, bubble: false, choice: None, files, saved, remove: None, delete_ask: false, file: None, size: Vec2::ZERO, error_shown: false, placed: false }
     }
 
     fn run_state(&self) -> Run {
@@ -376,10 +378,15 @@ impl App {
 
         section(ui, "Output");
         let new_name = super::new_result_name();
+        let before = self.choice;
         ui.radio_value(&mut self.choice, None, format!("New file ({})", short(&new_name)));
         for i in 0..self.files.len() {
             let (p, n) = &self.files[i];
             ui.radio_value(&mut self.choice, Some(i), format!("Continue {} ({n} kioku)", short(p)));
+        }
+        if self.choice != before {
+            self.delete_ask = false;
+            self.remove = None;
         }
         if let Some(i) = self.choice {
             if let Some((p, _)) = self.files.get(i).cloned() {
@@ -421,6 +428,25 @@ impl App {
                     let mut names: Vec<String> = super::load_result_file(file).keys().cloned().collect();
                     names.sort_by_key(|n| n.to_lowercase());
                     self.remove = Some(names.into_iter().map(|n| (n, false)).collect());
+                    self.delete_ask = false;
+                }
+                if !self.delete_ask {
+                    if small_button(ui, "Delete this file…").clicked() {
+                        self.delete_ask = true;
+                    }
+                } else {
+                    let n = super::load_result_file(file).len();
+                    ui.label(RichText::new(format!("Delete {} and the {n} kioku in it for good?", short(file))).color(DANGER).size(12.0));
+                    ui.horizontal(|ui| {
+                        if small_button(ui, "Delete").clicked() {
+                            let _ = std::fs::remove_file(file);
+                            self.files = list_files();
+                            self.choice = None;
+                            self.delete_ask = false;
+                        } else if small_button(ui, "Cancel").clicked() {
+                            self.delete_ask = false;
+                        }
+                    });
                 }
             }
             Some(_) => {

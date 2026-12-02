@@ -22,25 +22,32 @@ build artifact only on `dev`.
 5. Gold drops, EX drops and the daily reward (when turned on) are saved in **Pictures/LinkRaid**.
 6. Something wrong: **Share latest log** in the app (the last 5 runs are kept).
 
-Not on Android: reading crys when out of QP (use the crys reader app), the game window name.
+Not on Android: reading crys when out of QP (use the app's Crys Reader tab), the game window name.
+
+The **Crys Reader** tab at the top switches the app to the crys reader (README, "Crys reader");
+the app opens in the tab used last.
 
 ## How it works
 
-- `RaidService` (accessibility service): screenshots with `takeScreenshot`, taps and swipes with
-  `dispatchGesture`, back with `GLOBAL_ACTION_BACK` (the PC version's right click), the bubble /
-  panel as an accessibility overlay, and the bot's worker thread (64 MB stack for the Rust image
-  work). The overlay is touch-transparent during the bot's own gestures. Screenshots include the
+- `ToolService` (the one accessibility service): screenshots with `takeScreenshot`, gestures with
+  `dispatchGesture`, back with `GLOBAL_ACTION_BACK` (the PC version's right click). It holds one
+  overlay per tool, both `ContextWrapper`s around it so their windows are accessibility overlays:
+  `RaidOverlay` (the bot's bubble / panel and its worker thread, 64 MB stack for the Rust image
+  work) and `crys/CrysOverlay` (the crys reader's panel). Only the current mode's overlay shows. The overlay is touch-transparent during the bot's own gestures. Screenshots include the
   bubble, so it keeps to edge heights no region reaches (`freeY`; measured with
   `cargo run -p lra-kernel --example edges` for 2340x1080, 2400x1080, 1920x1080, 2960x1440).
 - `Bridge`: what the kernel calls (capture, tap, swipe, back, ML Kit OCR, cutout inset, log,
   save image, HTTP for the boss schedule and community list). Swipes are plain slow drags (the
-  crys reader ends them with a tap, which here could press Join).
+  crys reader's `crys/CrysBridge` holds still at the end instead, which here could press Join).
 - `Native`: `run` / `stop` / `setPaused`, and the settings form: `form()` (pages and fields from
   `kernel/src/form.rs`, without the PC-only ones), `iniGet` / `iniSet` / `complete` / `check` /
   `problems`, so both apps show and check exactly the same settings.
 - `Store`: `link-raid-automation-settings.ini` (same format as the PC versions), friends.txt,
   hates.txt in the app's storage. `RunLog`: per-run log in `files/logs`.
-- `Look`: the Exedra Toolbox look (shared with the crys reader), dark or light following the phone.
+- `Look`: the Exedra Toolbox look (both tools), dark or light following the phone.
+- `crys/`: the crys reader's side: `CrysPage` (its page in MainActivity), `CrysOverlay`,
+  `CrysBridge`, `CrysNative` (its JNI in the same `liblra_android.so`), `CrysStore` (my_crys*.json
+  in `files/crys`).
 - Icon: adaptive from `icon.ico` (flower on the dark background) with a monochrome layer for
   themed icons.
 

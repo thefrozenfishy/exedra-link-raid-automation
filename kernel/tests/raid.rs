@@ -213,8 +213,10 @@ fn form_covers_every_setting_and_edits_the_ini() {
             sec = l.trim_matches(['[', ']']).to_string();
         } else if let Some((k, _)) = l.split_once('=') {
             let k = k.trim();
+            // crys_reader_exe_name: still read from old ini files, but the crys reader is built in now
             let on_form = FIELDS.iter().any(|f| f.section == sec && f.key == k)
-                || (sec == "team_overrides" && team_fields().iter().any(|(t, _)| *t == k));
+                || (sec == "team_overrides" && team_fields().iter().any(|(t, _)| *t == k))
+                || k == "crys_reader_exe_name";
             assert!(on_form, "[{sec}] {k} missing from the form");
         }
     }

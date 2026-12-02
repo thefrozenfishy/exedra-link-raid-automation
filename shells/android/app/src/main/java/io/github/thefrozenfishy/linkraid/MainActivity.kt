@@ -17,6 +17,7 @@ import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -24,14 +25,17 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import io.github.thefrozenfishy.linkraid.crys.CrysPage
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The app: setup checklist, every setting (the same pages as the PC app, drawn from the kernel's
- * form via [Native.form]; saved straight into the same ini file), friends / hates, Start, logs.
- * Start runs the bot and opens the game; a bubble over the game shows it is running.
+ * The app, in one of two modes (tabs at the top, remembered: [ToolService.mode]):
+ * - link raid: setup checklist, every setting (the same pages as the PC app, drawn from the
+ *   kernel's form via [Native.form]; saved straight into the same ini file), friends / hates,
+ *   Start, logs. Start runs the bot and opens the game; a bubble over the game shows it is running.
+ * - crys reader: its own page ([CrysPage]); it is started from its panel over the game.
  */
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
@@ -131,7 +135,7 @@ class MainActivity : Activity() {
     })
 
     private fun serviceEnabled(): Boolean {
-        val me = ComponentName(this, RaidService::class.java)
+        val me = ComponentName(this, ToolService::class.java)
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
@@ -149,11 +153,43 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ the page
 
+    /** "Link Raid | Crys Reader": which tool the page (and the overlay over the game) is for. */
+    private fun modeTabs(current: ToolService.Mode) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        for ((label, m) in listOf("Link Raid" to ToolService.Mode.RAID, "Crys Reader" to ToolService.Mode.CRYS)) {
+            row.addView(Look.button(this, p, label, accent = m == current, small = true) {
+                if (m == current) return@button
+                if (ToolService.instance?.running == true) {
+                    Toast.makeText(this, "Stop the running tool first", Toast.LENGTH_SHORT).show()
+                    return@button
+                }
+                ToolService.setMode(this, m)
+                build()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                if (m != current) setTextColor(p.muted)
+            })
+        }
+        root.addView(row)
+    }
+
     private fun build() {
         applyColours()
         invalid.clear()
+        problemView = null
+        startButton = null
+        communityView = null
         root.removeAllViews()
         root.addView(Look.text(this, p, getString(R.string.app_name), 26f, p.accent, bold = true))
+        val mode = ToolService.mode(this)
+        modeTabs(mode)
+        if (mode == ToolService.Mode.CRYS) {
+            CrysPage(this, root, p) { build() }.build()
+            return
+        }
         root.addView(Look.text(this, p, "Plays link raid and farms crys for you, like the PC version.", 14f, p.muted)
             .apply { setPadding(0, dp(4), 0, dp(4)) })
 
@@ -176,12 +212,12 @@ class MainActivity : Activity() {
         card("2. Settings") { settingsUi() }
 
         card("3. Run") {
-            val running = RaidService.instance?.running == true
+            val running = ToolService.instance?.raid?.running == true
             if (running) {
                 para("Running. The bubble over the game shows it; tap it to pause or stop.", p.success, 13f)
                 action("Open the game", accent = true) { openGame() }
                 action("Stop") {
-                    RaidService.instance?.stopRun()
+                    ToolService.instance?.raid?.stopRun()
                     Toast.makeText(this@MainActivity, "Stopping", Toast.LENGTH_SHORT).show()
                     root.postDelayed({ build() }, 800)
                 }
@@ -217,7 +253,7 @@ class MainActivity : Activity() {
     }
 
     private fun start() {
-        val svc = RaidService.instance
+        val svc = ToolService.instance?.raid
         if (svc == null || !serviceEnabled()) {
             Toast.makeText(this, "Turn on the accessibility service first (1. Setup)", Toast.LENGTH_LONG).show()
             return
@@ -310,7 +346,10 @@ class MainActivity : Activity() {
                 val opts = kind.getJSONArray("options").let { a -> List(a.length()) { a.getString(it) } }
                 val norm = { s: String -> s.replace(" ", "").lowercase() }
                 val chosen = opts.indexOfFirst { norm(it) == norm(value) }
-                if (opts.size > 6) {
+                if (kind.optBoolean("icons")) {
+                    // the elements as their in-game icons (res/drawable-nodpi/element_<name>.png)
+                    addView(iconChoice(opts, chosen) { set(section, key, it) })
+                } else if (opts.size > 6) {
                     val sp = Spinner(this@MainActivity)
                     sp.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, opts)
                     if (chosen >= 0) sp.setSelection(chosen)
@@ -382,6 +421,45 @@ class MainActivity : Activity() {
         }
         val help = f.getString("help")
         if (help.isNotEmpty()) addView(Look.text(this@MainActivity, p, help, 12f, p.muted))
+    }
+
+    /** A row of icons, one per option; the chosen one framed in gold. */
+    private fun iconChoice(opts: List<String>, chosen: Int, onPick: (String) -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(2))
+        }
+        val views = mutableListOf<ImageView>()
+        fun mark(sel: Int) {
+            for ((i, v) in views.withIndex()) {
+                v.background = if (i == sel) Look.rounded(this, p.buttonFill, 12, p.accent) else null
+            }
+        }
+        for ((i, o) in opts.withIndex()) {
+            val res = when (o) {
+                "flame" -> R.drawable.element_flame
+                "aqua" -> R.drawable.element_aqua
+                "forest" -> R.drawable.element_forest
+                "light" -> R.drawable.element_light
+                "dark" -> R.drawable.element_dark
+                "void" -> R.drawable.element_void
+                else -> 0
+            }
+            val v = ImageView(this).apply {
+                if (res != 0) setImageResource(res)
+                contentDescription = o.replaceFirstChar { it.uppercase() }
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) }
+                setOnClickListener {
+                    mark(i)
+                    onPick(o)
+                }
+            }
+            views.add(v)
+            row.addView(v)
+        }
+        mark(chosen)
+        return row
     }
 
     private fun LinearLayout.listsUi() {

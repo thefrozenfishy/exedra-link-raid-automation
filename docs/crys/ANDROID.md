@@ -1,5 +1,10 @@
 # Android app
 
+> From exedra-crys-reader, before it was merged into this repo (2026-12): file names here
+> (`crys_reader.exe`, `kernel/`, `libcrys_android.so`, `CrysService`) are now
+> `link_raid_automation.exe crys`, `crys/`, `liblra_android.so` and `crys/CrysOverlay`. See
+> docs/ARCHITECTURE.md for the current layout.
+
 `shells/android`: a small Kotlin app plus the same kernel as the PC exe (built as
 `libcrys_android.so` from `shells/android/rust`). Android 11 or newer.
 

@@ -1170,6 +1170,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "lra-android"
 version = "0.1.0"
 dependencies = [
+ "crys-kernel",
  "jni 0.21.1",
  "lra-kernel",
  "serde_json",

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Link Raid Automation</string>
-    <string name="a11y_description">Plays link raid (and crys farming) in Madoka Magica Magia Exedra for you by taking screenshots and tapping, like the PC version. A small bubble over the game shows it is running; tap it to pause or stop. It only acts after you press Start in the app.</string>
+    <string name="a11y_description">Plays link raid (and crys farming) in Madoka Magica Magia Exedra for you, and reads your kioku\'s crystalis for the Exedra Toolbox, by taking screenshots and tapping, like the PC version. A small bubble or panel over the game shows what it is doing; pause or stop it there. It only acts after you press Start.</string>
 </resources>
