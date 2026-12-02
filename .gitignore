@@ -32,3 +32,5 @@ crys_reader_settings.json
 screenshots/
 layouts/
 .history/
+/recon
+/recon_pack.tgz
