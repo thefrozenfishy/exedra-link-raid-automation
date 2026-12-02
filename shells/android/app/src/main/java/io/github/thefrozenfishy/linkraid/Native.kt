@@ -20,6 +20,10 @@ object Native {
     @JvmStatic
     external fun setPaused(paused: Boolean)
 
+    /** Whether the tools have been tested on a [width]x[height] screen (either orientation). */
+    @JvmStatic
+    external fun aspectTested(width: Int, height: Int): Boolean
+
     /** The settings screen: {"pages": [{title, intro, teams, lists, fields: [...]}], "teams": [...]}. */
     @JvmStatic
     external fun form(): String

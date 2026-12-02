@@ -57,6 +57,19 @@ impl PxRect {
     }
 }
 
+/// The screen shapes the tools have been tested on: landscape width/height from 16:9 (PC, tablets
+/// in 16:9) to 22:9 (the crys reader's `layouts` sweep; phones like 2340x1080 = 19.5:9 and
+/// 2412x1080 = 20.1:9 run both tools). Narrower screens (foldables unfolded, ~4:3 tablets) are
+/// letterboxed by a guess ([`Layout::scale`]) that nobody has checked.
+pub const TESTED_ASPECT: (f32, f32) = (16.0 / 9.0, 22.0 / 9.0);
+
+/// Whether a `w`x`h` screen (either orientation) is one of the [`TESTED_ASPECT`] shapes.
+pub fn aspect_tested(w: u32, h: u32) -> bool {
+    let (long, short) = (w.max(h) as f32, w.min(h).max(1) as f32);
+    let a = long / short;
+    a >= TESTED_ASPECT.0 - 0.02 && a <= TESTED_ASPECT.1 + 0.03
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     pub width: u32,
@@ -220,4 +233,20 @@ pub fn phone_swipes(layout: &Layout, x: f32, y: f32, notches: i32, to_end: bool,
         remaining -= d;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::aspect_tested;
+
+    #[test]
+    fn tested_shapes() {
+        assert!(aspect_tested(1920, 1080)); // 16:9 PC
+        assert!(aspect_tested(1080, 2340)); // 19.5:9 phone, portrait numbers
+        assert!(aspect_tested(2412, 1080));
+        assert!(aspect_tested(2376, 968)); // a fold's outer screen (~22:9)
+        assert!(!aspect_tested(2176, 1812)); // a fold unfolded (~6:5)
+        assert!(!aspect_tested(2560, 1600)); // 16:10 tablet
+        assert!(!aspect_tested(3200, 1080)); // wider than 22:9
+    }
 }

@@ -185,6 +185,7 @@ class MainActivity : Activity() {
         communityView = null
         root.removeAllViews()
         root.addView(Look.text(this, p, getString(R.string.app_name), 26f, p.accent, bold = true))
+        screenWarning()
         bannerSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(bannerSlot)
         showUpdateBanner()
@@ -495,6 +496,29 @@ class MainActivity : Activity() {
 
     private fun communityText() = community?.let { "Community list: $it players (fetched when the bot starts)." }
         ?: "Community list: fetched when the bot starts."
+
+    /**
+     * A warning when this screen's shape is not one the tools were tested on (16:9 to 22:9),
+     * e.g. a fold phone unfolded. Checked on every page build: folding or unfolding recreates
+     * the activity, so the warning follows the screen the app is on now.
+     */
+    private fun screenWarning() {
+        val b = windowManager.maximumWindowMetrics.bounds
+        val (w, h) = maxOf(b.width(), b.height()) to minOf(b.width(), b.height())
+        if (w <= 0 || h <= 0 || Native.aspectTested(w, h)) return
+        val ratio = String.format(java.util.Locale.US, "%.1f:9", 9f * w / h)
+        root.addView(Look.text(this, p, "Warning: this screen's shape (${w}×${h}, about $ratio) is not one the tools are tested on (16:9 to 22:9), so they might not work on this phone. If you can, change your phone's screen ratio, or on a fold phone use the outer screen.", 14f, p.text).apply {
+            background = Look.rounded(this@MainActivity, p.buttonFill, 12, p.danger)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+        })
+    }
+
+    /** The screen changed (folded / unfolded) while the app stayed open: redraw with it. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        build()
+    }
 
     /** `(latest version, release page)` when a newer release than this app is out. */
     private var update: Pair<String, String>? = null

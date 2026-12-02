@@ -21,7 +21,7 @@
 pub mod crys;
 
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
-use jni::sys::{jboolean, jstring, JNI_TRUE};
+use jni::sys::{jboolean, jint, jstring, JNI_TRUE};
 use jni::JNIEnv;
 use lra_kernel::form::{self, check, ini_get, ini_set, team_fields, Kind, Page};
 use lra_kernel::layout::{list_swipes, Layout, Platform as Os, PxRect};
@@ -456,6 +456,13 @@ pub fn check_field(section: &str, key: &str, value: &str) -> String {
 #[no_mangle]
 pub extern "system" fn Java_io_github_thefrozenfishy_linkraid_Native_form<'l>(mut env: JNIEnv<'l>, _class: JClass<'l>) -> jstring {
     out(&mut env, &form_json().to_string())
+}
+
+/// `Native.aspectTested(width, height)`: whether the tools have been tested on this screen shape
+/// (exedra_core::layout::TESTED_ASPECT); the app warns when not.
+#[no_mangle]
+pub extern "system" fn Java_io_github_thefrozenfishy_linkraid_Native_aspectTested<'l>(_env: JNIEnv<'l>, _class: JClass<'l>, w: jint, h: jint) -> jboolean {
+    (w > 0 && h > 0 && lra_kernel::layout::aspect_tested(w as u32, h as u32)) as jboolean
 }
 
 /// `Native.complete(ini)`: the ini with every default filled in (v1 writes it back like this).
