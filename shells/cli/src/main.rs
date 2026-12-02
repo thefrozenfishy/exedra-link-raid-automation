@@ -11,9 +11,6 @@
 //!                                                                 used last: link raid or crys reader)
 //!   link_raid_automation --console [--debug] [--settings <ini>]   run the bot without the app
 //!   link_raid_automation --phone [--serial <id>] [--safe <l>,<r>] [--notch-px <n>]   on a phone over adb
-//!   link_raid_automation --phone --sweep [--sweep-sizes 1080x1920,1080x2640]
-//!       run normally, and the first time each screen shows up, also read it at the other screen
-//!       shapes (adb `wm size`, restored after); screens read wrong go to sweep/<STATE>/
 //!
 //! Checking screens without clicking anything:
 //!   link_raid_automation state [--phone] [--loop] [--image f]   which screen the bot thinks it is on
@@ -21,6 +18,8 @@
 //!   link_raid_automation overlay [--phone] [--image f] [out.png]   draw every region it reads
 //!   link_raid_automation check-phone                            phone connection, capture, safe area
 //!   link_raid_automation ocr <region> --image f [--phone --safe N]   how OCR reads one region, in a few variants
+//!   link_raid_automation recon [--phone]   go through the screens by hand: saves each screen once
+//!       per resolution with what the bot read, to recon/<w>x<h>/ (Ctrl+Shift+P: save this one too)
 //!   --regions <override.toml>   move regions without rebuilding
 //!
 //! The crys reader (the old crys_reader.exe) has its own command line after `crys`:
@@ -28,7 +27,7 @@
 
 mod adb;
 mod app;
-mod sweep;
+mod recon;
 mod crys_reader;
 mod gui;
 #[cfg(windows)]
@@ -73,11 +72,9 @@ pub struct Args {
     debug: bool,
     looped: bool,
     console: bool,
-    sweep: bool,
-    sweep_sizes: Option<Vec<(u32, u32)>>,
 }
 
-const COMMANDS: [&str; 5] = ["state", "screenshot", "overlay", "check-phone", "ocr"];
+const COMMANDS: [&str; 6] = ["state", "screenshot", "overlay", "check-phone", "ocr", "recon"];
 
 fn parse_args() -> Result<Args, String> {
     parse_args_from(std::env::args().skip(1).collect())
@@ -97,8 +94,6 @@ pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
         debug: false,
         looped: false,
         console: false,
-        sweep: false,
-        sweep_sizes: None,
     };
     let mut it = args.into_iter();
     while let Some(x) = it.next() {
@@ -122,17 +117,6 @@ pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
             "--debug" => a.debug = true,
             "--loop" => a.looped = true,
             "--console" => a.console = true,
-            "--sweep" => a.sweep = true,
-            "--sweep-sizes" => {
-                let v = val("--sweep-sizes")?;
-                let mut out = vec![];
-                for p in v.split(',') {
-                    let (w, h) = p.trim().split_once('x').ok_or("--sweep-sizes takes WxH,WxH,...")?;
-                    out.push((w.parse().map_err(|_| "bad --sweep-sizes")?, h.parse().map_err(|_| "bad --sweep-sizes")?));
-                }
-                a.sweep_sizes = Some(out);
-                a.sweep = true;
-            }
             "-h" | "--help" => {
                 println!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
                 std::process::exit(0);
@@ -143,9 +127,6 @@ pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
     }
     if a.cmd.is_none() && !a.pos.is_empty() {
         return Err(format!("unknown command {:?}", a.pos[0]));
-    }
-    if a.sweep && !a.phone {
-        return Err("--sweep resizes a phone screen: add --phone".into());
     }
     Ok(a)
 }
@@ -210,8 +191,6 @@ struct Shell {
     debug: bool,
     /// `state` / `overlay`: never click.
     dry_run: bool,
-    /// `--sweep`: read each new screen at the other screen shapes too
-    sweep: Option<sweep::Sweep>,
 }
 
 fn ts() -> String {
@@ -341,18 +320,7 @@ impl Platform for Shell {
             if let Some(dir) = Path::new(tag).parent() {
                 std::fs::create_dir_all(dir).ok();
             }
-            save_frame(frame, Path::new(tag)).map_err(perr)?;
-            // a screen seen for the first time this run (`save_step`): check the other shapes
-            if tag.starts_with("debug/steps/") {
-                if let (Some(mut sw), Backend::Phone { adb, .. }) = (self.sweep.take(), &self.backend) {
-                    let state = Path::new(tag).file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-                    let adb = adb.clone();
-                    let r = sw.check(self, &adb, &state, frame);
-                    self.sweep = Some(sw);
-                    return r;
-                }
-            }
-            return Ok(());
+            return save_frame(frame, Path::new(tag)).map_err(perr);
         }
         std::fs::create_dir_all(tag).ok();
         save_frame(frame, &PathBuf::from(format!("{tag}/{}.png", raid::stamp(now_ms())))).map_err(perr)
@@ -616,7 +584,6 @@ fn new_shell(a: &Args, backend: Backend, layout: Layout, debug: bool, dry_run: b
         log: open_log(debug),
         debug,
         dry_run,
-        sweep: None,
     })
 }
 
@@ -667,11 +634,7 @@ fn cmd_run(a: &Args) -> Result<(), String> {
 
 /// The whole bot run (v1 module setup + `main()`), until stopped.
 pub fn run_bot(a: &Args, c: &Controls, hooks: Option<Arc<dyn Hooks>>) -> Result<(), String> {
-    let mut settings = load_settings(&a.settings)?;
-    if a.sweep {
-        // the sweep runs when debug mode saves a screen's first screenshot
-        settings.general.debug_mode = true;
-    }
+    let settings = load_settings(&a.settings)?;
     let debug = a.debug || settings.general.debug_mode;
     let (b, layout) = backend(a, &settings.general.exe_name)?;
     let mut shell = new_shell(a, b, layout, debug, false)?;
@@ -690,13 +653,6 @@ pub fn run_bot(a: &Args, c: &Controls, hooks: Option<Arc<dyn Hooks>>) -> Result<
     let schedule = load_schedule(&mut log);
     let lists = load_lists(&settings, &mut log);
     let regions = regions(a)?;
-    if a.sweep {
-        if let Backend::Phone { adb, .. } = &shell.backend {
-            let sw = sweep::Sweep::new(adb, a.sweep_sizes.clone(), regions.clone(), settings.clone(), a.notch_px)?;
-            shell.log(LogLevel::Info, &format!("sweep: will also read each new screen at {}", sw.describe()));
-            shell.sweep = Some(sw);
-        }
-    }
     // Ctrl+Shift+P: a screenshot with every region drawn on it, like v1
     {
         let (snap, stop) = (snap.clone(), stop.clone());
@@ -798,7 +754,6 @@ fn cmd_screenshot(a: &Args) -> Result<(), String> {
         log: None,
         debug: false,
         dry_run: true,
-        sweep: None,
     };
     let f = shell.grab().map_err(|e| e.to_string())?;
     let out = a.pos.first().cloned().unwrap_or_else(|| format!("screenshot_{}x{}.png", f.width, f.height));
@@ -822,7 +777,6 @@ fn cmd_overlay(a: &Args) -> Result<(), String> {
         log: None,
         debug: false,
         dry_run: true,
-        sweep: None,
     };
     let f = shell.grab().map_err(|e| e.to_string())?;
     let out = a.pos.first().cloned().unwrap_or_else(|| format!("overlay_{}x{}.png", f.width, f.height));
@@ -941,6 +895,7 @@ fn main() {
         Some("overlay") => cmd_overlay(&a),
         Some("check-phone") => cmd_check_phone(&a),
         Some("ocr") => cmd_ocr(&a),
+        Some("recon") => recon::cmd_recon(&a),
         Some(c) => Err(format!("unknown command {c}")),
     });
     if let Err(e) = r {

@@ -50,15 +50,14 @@ screenshot per screen and resolution, `debug/steps/<w>x<h>/<STATE>.png` (phone:
 Pictures/LinkRaid/debug/steps), the first time a run sees that screen, replacing the last run's;
 `NO_ACTION.png` is the latest screen it got stuck on (3 unrecognised ticks in a row). Put the PC and phone resolution folders side by side.
 
-Other screen shapes in one run: `link_raid_automation --phone --sweep` plays normally at the
-phone's own resolution, and the first time a run sees a screen it also reads that screen at 16:9,
-18:9, 19.5:9, 20:9, 21:9 and 22:9 (same short side, via `adb shell wm size`; the phone's own shape
-is skipped; pick others with `--sweep-sizes 1080x1920,1080x2640`), then puts the resolution back
-before the bot acts. The native read is the expected answer, so a shape that reads another screen
-is a failure: its screenshot, the native one and the full read log (every OCR read) go to
-`sweep/<STATE>/`, and `sweep/summary.txt` lists every check, ok or not. Fix the regions from those
-folders (`state_image` on each), for PC and phone at once since the kernel is shared. If the exe is
-killed mid-sweep, `adb shell wm size reset`.
+Other screen shapes: set one (`adb shell wm size 1080x2400`, then restart the game, which only
+lays itself out again on a fresh start), run `link_raid_automation recon --phone` and go through
+the screens by hand. It never clicks; each new screen that has stopped moving is read and saved
+once to `recon/<w>x<h>/`: `<STATE>.png` for recognised screens, `unknown_<n>.png` for each
+different unrecognised one, `manual_<n>.png` on Ctrl+Shift+P, each with a `.log` of every OCR read.
+`adb shell wm size reset` afterwards. The second pass labels them against the native
+`debug/steps/` screenshots and makes them test fixtures, so a region change is checked at every
+resolution at once.
 
 Without a phone at hand: `link_raid_automation state --phone --image shot.png --debug` runs the
 screen check on a saved screenshot (from `link_raid_automation screenshot --phone`) with Windows OCR
