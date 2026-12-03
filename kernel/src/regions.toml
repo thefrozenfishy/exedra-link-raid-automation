@@ -30,7 +30,10 @@ verified = true
 rect = [0.78, 0.88, 0.88, 0.95]
 
 [crys_ex_continue_box]
-rect = [0.75, 0.9, 0.85, 0.95]
+rect = [0.75, 0.9, 0.88, 0.955]
+# "Crystalis Ability Obtained ... Tap to continue": on a phone the text sits lower than on PC
+# (2340x1080, 2026-12-03: y 1013-1040 px; the PC box caught its top half), and runs to ref x ~1675
+mobile_dy = 30.0
 
 [daily_bonus_box]
 rect = [0.3, 0.1, 0.7, 0.3]
