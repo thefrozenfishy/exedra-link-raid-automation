@@ -465,7 +465,13 @@ fn grid_page_shift_is_measured() {
     let b = grid_strip(&load("tests/assets/stock_page_42_5_phone_480x221.png"), rect);
     let expected = 10.0 * l.len(NOTCH_REF_PX);
     let rows = grid_shift(&a, &b, expected, step) / step;
-    assert!((rows - 3.67).abs() < 0.12, "moved {rows:.2} rows");
+    // the exact spot within a row; whole rows lean long (a row read twice, never one skipped):
+    // this 3.67-row swipe falls a third of a row short of 10 notches and comes back as 3.67 or
+    // 4.67, never 2.67
+    assert!(((rows - 3.67) % 1.0).abs() < 0.12 || ((rows - 3.67) % 1.0 - 1.0).abs() < 0.12, "moved {rows:.2} rows");
+    assert!(rows > 3.5 && rows < 4.8, "moved {rows:.2} rows");
+    let close = grid_shift(&a, &b, 3.67 * step, step) / step;
+    assert!((close - 3.67).abs() < 0.12, "with an accurate expectation: {close:.2} rows");
     assert_eq!(grid_shift(&a, &a, expected, step), 0.0);
 }
 
@@ -532,3 +538,4 @@ fn grid_page_finds_the_last_row_again() {
     let gone = find_row(&row_a, &gray_rect(&load("tests/assets/stock_scroll_pc_637x359_c.png"), strip, 1.0), row.y0 - strip.y0, Some(2.4 * step));
     assert!(gone.is_none(), "{gone:?}");
 }
+

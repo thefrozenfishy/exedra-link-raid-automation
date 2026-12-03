@@ -330,6 +330,8 @@ pub struct CrysReader<'a, P: Platform> {
     /// Written to `meta.guessed`, so the Toolbox can keep what it already has for those.
     guessed: Map<String, Value>,
     save: Box<dyn FnMut(&Map<String, Value>) + 'a>,
+    /// How far a grid page moved, last time it was measured for sure (scroll speed varies)
+    page_px: Option<f32>,
 }
 
 impl<'a, P: Platform> CrysReader<'a, P> {
@@ -353,6 +355,7 @@ impl<'a, P: Platform> CrysReader<'a, P> {
             seen_this_run: BTreeSet::new(),
             guessed: Map::new(),
             save: Box::new(save),
+            page_px: None,
         })
     }
 
@@ -897,6 +900,11 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         let mut j = 0usize;
         'rows: loop {
             let py = row0 + j as f32 * step - scrolled;
+            if py < row0 - 0.4 * step {
+                // taken to have scrolled out (a page measured long): no clicking above the grid
+                j += 1;
+                continue;
+            }
             if py > last + 0.15 * step {
                 // next page; how far it really moved is measured (a phone swipe falls short)
                 if pages >= MAX_GRID_PAGES {
@@ -995,11 +1003,22 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         self.scroll(PAGE_NOTCHES, "crys_list_scroll")?;
         let after = grid_strip(self.frame()?, strip);
         let area_after = gray_rect(self.frame()?, strip, ROW_MATCH_K);
-        let expected = PAGE_NOTCHES as f32 * self.layout.len(NOTCH_REF_PX);
+        // what a page moved before on this run (scroll speed differs between PCs), else the default
+        let expected = self.page_px.unwrap_or(PAGE_NOTCHES as f32 * self.layout.len(NOTCH_REF_PX));
         let found = find_row(&row_before, &area_after, row.y0 - strip.y0, Some(expected));
         let moved = match found {
             Some((m, score)) => {
-                self.log(LogLevel::Debug, format!("grid paged {m:.0} px ({:.2} rows, asked {:.2}; last row found again, match {score:.2})", m / step, expected / step));
+                let clear = score > 0.0;
+                self.log(LogLevel::Debug, format!(
+                    "grid paged {m:.0} px ({:.2} rows, expected {:.2}; last row found again, match {:.2}{})",
+                    m / step,
+                    expected / step,
+                    score.abs(),
+                    if clear { "" } else { ", close call" }
+                ));
+                if clear && m > 0.3 * step {
+                    self.page_px = Some(m);
+                }
                 m
             }
             None => {
@@ -1177,10 +1196,11 @@ pub fn colour_around(frame: &Frame, layout: &Layout, x: f32, y: f32, icon_scale:
 
 /// Most grid pages per kioku (purple crys or the end of the list stop sooner): 100 crys in 4
 /// columns at ~2 rows a page, with room to spare.
-const MAX_GRID_PAGES: usize = 20;
-/// Wheel notches per grid page: well under the 4 visible rows (2.4 rows on PC, ~2.1 as a phone
-/// swipe, up to ~2.7 on a PC that scrolls fast), so the row just read stays in view.
-pub const PAGE_NOTCHES: i32 = 6;
+const MAX_GRID_PAGES: usize = 30;
+/// Wheel notches per grid page: well under the 4 visible rows, so the row just read stays in
+/// view: ~1.6 rows on PC, ~1.4 as a phone swipe, ~2.1 on a PC that scrolls 30% further
+/// ([MEASURED 2026-12-03] 6 notches moved 3.1 rows there and the row almost left the view).
+pub const PAGE_NOTCHES: i32 = 4;
 /// Downscale for the row match: fine enough to tell the crys icons apart.
 pub const ROW_MATCH_K: f32 = 2.0;
 /// One wheel notch in ref px (the shells use the same value to turn notches into swipes).
@@ -1220,7 +1240,8 @@ pub fn gray_rect(frame: &Frame, rect: PxRect, k: f32) -> (Vec<f32>, usize, usize
 /// Where the row image `row` (cut `row_y` px below the top of the area, before scrolling) is in
 /// `area` after scrolling: how far it moved up in px, and the match (normalised correlation).
 /// None when no position matches well (the row scrolled out, or the screen changed), or when
-/// rows match about equally and there is no `expected` distance to choose by.
+/// rows match about equally and there is no `expected` distance to choose by. A close call
+/// decided by `expected` comes back with a negative match.
 pub fn find_row(row: &(Vec<f32>, usize, usize, f32), area: &(Vec<f32>, usize, usize, f32), row_y: f32, expected: Option<f32>) -> Option<(f32, f32)> {
     let (w, h, k) = (row.1, row.2, row.3);
     let (aw, ah) = (area.1, area.2);
@@ -1257,9 +1278,9 @@ pub fn find_row(row: &(Vec<f32>, usize, usize, f32), area: &(Vec<f32>, usize, us
         return None;
     }
     // rows of gold crys look alike (another row scores ~0.86 against ~0.95+): a clear winner is
-    // taken as is, close calls go to the candidate nearest the expected distance, which with a
-    // short page is off by well under half a row. Leaning short: reading a row twice beats
-    // skipping one
+    // taken as is, close calls go to the candidate nearest the expected distance (measured on
+    // the run's earlier pages once there are any), leaning long: taking the grid to have moved
+    // further makes the next clicks land a row higher, so a row is read twice, never skipped
     let far = (h as f32 * 0.9) as i64; // a row away (the cut is 0.84 of a row tall)
     let moved = |t: i64| (start - t) as f32 * k;
     let mut peaks: Vec<(i64, f32)> = vec![];
@@ -1273,15 +1294,17 @@ pub fn find_row(row: &(Vec<f32>, usize, usize, f32), area: &(Vec<f32>, usize, us
     let pick = if peaks.len() == 1 {
         peaks[0]
     } else {
-        let e = expected? - LEAN_SHORT * h as f32 * k;
+        let e = expected? + LEAN_LONG * h as f32 * k;
         *peaks.iter().min_by(|a, b| (moved(a.0) - e).abs().total_cmp(&(moved(b.0) - e).abs()))?
     };
-    Some((moved(pick.0), pick.1))
+    Some((moved(pick.0), if peaks.len() == 1 { pick.1 } else { -pick.1 }))
 }
 
-/// Uncertain page distances lean this many rows short (of the 0.84-row cut): a row read twice is
-/// better than a row skipped.
-pub const LEAN_SHORT: f32 = 0.25;
+/// Uncertain page distances lean this many rows long (of the 0.84-row cut): the grid taken to
+/// have moved further = the next clicks a row higher = a row read twice, never one skipped.
+/// [MEASURED 2026-12-03] leaning short (as first written) skipped a row on a PC that scrolls 25%
+/// further than expected.
+pub const LEAN_LONG: f32 = 0.25;
 
 /// Correlation a found row needs; other rows within this of the best are a close call.
 pub const ROW_MATCH_MIN: f32 = 0.85;
@@ -1366,9 +1389,9 @@ pub fn grid_shift(a: &(Vec<f32>, usize, usize, f32), b: &(Vec<f32>, usize, usize
         }
     }
     let phase = (best_d as f32 * k).rem_euclid(step);
-    // the whole rows from the expected distance, leaning short (a row read twice beats a row
+    // the whole rows from the expected distance, leaning long (a row read twice beats a row
     // skipped)
-    let n = ((expected - phase) / step - LEAN_SHORT).round().max(0.0);
+    let n = ((expected - phase) / step + LEAN_LONG).round().max(0.0);
     phase + n * step
 }
 

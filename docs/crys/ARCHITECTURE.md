@@ -123,13 +123,16 @@ skipped. Now (`scan_all_unequipped_crys`):
 
 - list row j is at `row0 + j*step - scrolled`; when the next row is below the 4th row's spot the
   grid is paged and `scrolled` grows by what it really moved (`page_grid` / `grid_shift`);
-- a page is 6 notches (~2.4 rows on PC, ~2.1 as a phone swipe), so the row just read stays in
-  view; it is found again by its icons (`find_row`: high-passed rows, as plain grey rows of gold
-  crys correlate ~0.86 with each other), which gives the real distance whatever the scroll speed.
-  Close calls between rows go to the one nearest the expected distance. If the row isn't found,
-  `grid_shift` estimates: the shift within a row from before/after images, whole rows from the
-  expected distance. No movement = end of list. [MEASURED 2026-12-03] a user's PC moved 4.5 rows
-  for v1's 10 notches; the whole-row guess was half a row off and a row was skipped;
+- a page is 4 notches (~1.6 rows on PC, ~1.4 as a phone swipe, ~2.1 on a PC that scrolls fast),
+  so the row just read stays in view; it is found again by its icons (`find_row`: high-passed
+  rows, as plain grey rows of gold crys correlate ~0.86 with each other), which gives the real
+  distance whatever the scroll speed. A clear find sets the distance expected for the next page.
+  Close calls between rows go to the one nearest the expected distance, leaning long, and so
+  does the fallback (`grid_shift`: the shift within a row from before/after images, whole rows
+  from the expected distance): taking the grid to have moved further makes the next clicks land
+  a row higher, so a row is read twice (harmless: first sighting wins) rather than skipped.
+  No movement = end of list. [MEASURED 2026-12-03] one PC moved 4.5 rows for v1's 10 notches
+  and 3.1 for 6; leaning short there skipped a row;
 - the swipe (and its stop tap) runs through the gap between the first two columns, so the tap
   never lands on a crys;
 - In-Use cells are skipped before the v1 "dimmed crys: select another slot" step, so they no
