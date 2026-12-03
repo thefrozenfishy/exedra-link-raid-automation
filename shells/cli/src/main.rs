@@ -341,7 +341,9 @@ impl Platform for Shell {
                 let f = self.grab()?;
                 Layout::new(f.width, f.height, Os::Mobile).with_safe_area(safe.0, safe.1)
             }
-            Backend::Image(f) => self_layout_for_image(f, self.layout.platform),
+            // keep the safe area given with --safe (rebuilding from the size alone dropped it,
+            // so `state`/`check-screens` on phone screenshots read with no notch inset)
+            Backend::Image(f) => self_layout_for_image(f, self.layout.platform).with_safe_area(self.layout.safe_left, self.layout.safe_right),
         };
         self.layout = l;
         Ok(l)

@@ -283,15 +283,27 @@ pub fn cmd_check_screens(a: &Args) -> Result<(), String> {
         }
         let (b, layout) = backend(&one, &settings.general.exe_name)?;
         let mut shell = new_shell(&one, b, layout, false, true)?;
+        // every read, kept next to the screenshot when it reads wrong (compare with recon's .log)
+        let check_log = p.with_extension("check.log");
+        shell.log = std::fs::File::create(&check_log).ok();
+        lra_kernel::platform::Platform::log(
+            &mut shell,
+            lra_kernel::platform::LogLevel::Info,
+            &format!("{}x{} {:?} safe {}/{}", layout.width, layout.height, layout.platform, layout.safe_left, layout.safe_right),
+        );
+        let mut s = settings.clone();
+        s.general.debug_mode = true;
         let got = {
-            let mut bot = RaidBot::new(&mut shell, regions.clone(), settings.clone(), Lists::default(), vec![], VERSION).map_err(|e| e.to_string())?;
+            let mut bot = RaidBot::new(&mut shell, regions.clone(), s, Lists::default(), vec![], VERSION).map_err(|e| e.to_string())?;
             bot.current_state().map(state_name).map_err(|e| e.to_string())?
         };
+        shell.log = None;
         if got == want {
             ok += 1;
+            let _ = std::fs::remove_file(&check_log);
         } else {
             wrong += 1;
-            println!("WRONG {}: {got}, should be {want}", p.display());
+            println!("WRONG {}: {got}, should be {want} (reads in {})", p.display(), check_log.display());
         }
     }
     println!("{ok} right, {wrong} wrong, {skipped} without a label");
