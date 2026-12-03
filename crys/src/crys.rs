@@ -1258,7 +1258,8 @@ pub fn find_row(row: &(Vec<f32>, usize, usize, f32), area: &(Vec<f32>, usize, us
     }
     // rows of gold crys look alike (another row scores ~0.86 against ~0.95+): a clear winner is
     // taken as is, close calls go to the candidate nearest the expected distance, which with a
-    // short page is off by well under half a row
+    // short page is off by well under half a row. Leaning short: reading a row twice beats
+    // skipping one
     let far = (h as f32 * 0.9) as i64; // a row away (the cut is 0.84 of a row tall)
     let moved = |t: i64| (start - t) as f32 * k;
     let mut peaks: Vec<(i64, f32)> = vec![];
@@ -1272,11 +1273,15 @@ pub fn find_row(row: &(Vec<f32>, usize, usize, f32), area: &(Vec<f32>, usize, us
     let pick = if peaks.len() == 1 {
         peaks[0]
     } else {
-        let e = expected?;
+        let e = expected? - LEAN_SHORT * h as f32 * k;
         *peaks.iter().min_by(|a, b| (moved(a.0) - e).abs().total_cmp(&(moved(b.0) - e).abs()))?
     };
     Some((moved(pick.0), pick.1))
 }
+
+/// Uncertain page distances lean this many rows short (of the 0.84-row cut): a row read twice is
+/// better than a row skipped.
+pub const LEAN_SHORT: f32 = 0.25;
 
 /// Correlation a found row needs; other rows within this of the best are a close call.
 pub const ROW_MATCH_MIN: f32 = 0.85;
@@ -1361,8 +1366,9 @@ pub fn grid_shift(a: &(Vec<f32>, usize, usize, f32), b: &(Vec<f32>, usize, usize
         }
     }
     let phase = (best_d as f32 * k).rem_euclid(step);
-    // the whole rows from the expected distance
-    let n = ((expected - phase) / step).round().max(0.0);
+    // the whole rows from the expected distance, leaning short (a row read twice beats a row
+    // skipped)
+    let n = ((expected - phase) / step - LEAN_SHORT).round().max(0.0);
     phase + n * step
 }
 
