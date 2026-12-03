@@ -981,17 +981,33 @@ impl<'a, P: Platform> CrysReader<'a, P> {
         Ok(name)
     }
 
-    /// Page the Stock grid (10 wheel notches = 4 rows on PC; a phone swipe of the same length
-    /// moves less) and return how far it really moved, in px, by comparing the grid before and
-    /// after ([`grid_shift`]).
+    /// Page the Stock grid by [`PAGE_NOTCHES`] (~2.4 rows on PC, a bit less on a phone) and
+    /// return how far it really moved, in px. The last visible row, the one just read, stays on
+    /// screen, and is found again by its icons ([`find_row`]): exact whatever the scroll speed.
+    /// [MEASURED 2026-12-03, user video] 10 notches moved 4.5 rows on one PC instead of 4; the
+    /// row count guessed from the expected distance ([`grid_shift`], now only the fallback) was
+    /// half a row off and a row of crys was skipped.
     fn page_grid(&mut self, cols: &[f32], row0: f32, last: f32, step: f32) -> PResult<f32> {
         let strip = grid_strip_rect(cols, row0, last, step, &self.layout);
+        let row = last_row_rect(strip, last, step);
         let before = grid_strip(self.frame()?, strip);
-        self.scroll(10, "crys_list_scroll")?;
+        let row_before = gray_rect(self.frame()?, row, ROW_MATCH_K);
+        self.scroll(PAGE_NOTCHES, "crys_list_scroll")?;
         let after = grid_strip(self.frame()?, strip);
-        let expected = 10.0 * self.layout.len(NOTCH_REF_PX);
-        let moved = grid_shift(&before, &after, expected, step);
-        self.log(LogLevel::Debug, format!("grid paged {moved:.0} px ({:.2} rows, asked {:.2})", moved / step, expected / step));
+        let area_after = gray_rect(self.frame()?, strip, ROW_MATCH_K);
+        let expected = PAGE_NOTCHES as f32 * self.layout.len(NOTCH_REF_PX);
+        let found = find_row(&row_before, &area_after, row.y0 - strip.y0, Some(expected));
+        let moved = match found {
+            Some((m, score)) => {
+                self.log(LogLevel::Debug, format!("grid paged {m:.0} px ({:.2} rows, asked {:.2}; last row found again, match {score:.2})", m / step, expected / step));
+                m
+            }
+            None => {
+                let m = grid_shift(&before, &after, expected, step);
+                self.log(LogLevel::Debug, format!("grid paged {m:.0} px ({:.2} rows, asked {:.2}; last row not found, estimated)", m / step, expected / step));
+                m
+            }
+        };
         Ok(moved)
     }
 
@@ -1159,8 +1175,14 @@ pub fn colour_around(frame: &Frame, layout: &Layout, x: f32, y: f32, icon_scale:
     (hsv.h / 360.0 > 0.75, hsv.s < 0.5, hsv)
 }
 
-/// Most grid pages per kioku (v1 read 2 pages; purple crys or the end of the list stop sooner).
-const MAX_GRID_PAGES: usize = 12;
+/// Most grid pages per kioku (purple crys or the end of the list stop sooner): 100 crys in 4
+/// columns at ~2 rows a page, with room to spare.
+const MAX_GRID_PAGES: usize = 20;
+/// Wheel notches per grid page: well under the 4 visible rows (2.4 rows on PC, ~2.1 as a phone
+/// swipe, up to ~2.7 on a PC that scrolls fast), so the row just read stays in view.
+pub const PAGE_NOTCHES: i32 = 6;
+/// Downscale for the row match: fine enough to tell the crys icons apart.
+pub const ROW_MATCH_K: f32 = 2.0;
 /// One wheel notch in ref px (the shells use the same value to turn notches into swipes).
 pub const NOTCH_REF_PX: f32 = 72.6;
 
@@ -1174,6 +1196,116 @@ pub fn grid_strip_rect(cols: &[f32], row0: f32, last: f32, step: f32, layout: &L
         y1: last + 0.5 * step,
     }
 }
+
+/// The last visible row of the grid strip (the one read just before paging), a little inset.
+pub fn last_row_rect(strip: PxRect, last: f32, step: f32) -> PxRect {
+    PxRect { x0: strip.x0, x1: strip.x1, y0: last - 0.42 * step, y1: last + 0.42 * step }
+}
+
+/// Gray copy of `rect`, one sample per `k` px.
+pub fn gray_rect(frame: &Frame, rect: PxRect, k: f32) -> (Vec<f32>, usize, usize, f32) {
+    let (x0, y0, x1, y1) = rect.clamp_px(frame.width, frame.height);
+    let k = k.max(1.0);
+    let (w, h) = (((x1 - x0) as f32 / k) as usize, ((y1 - y0) as f32 / k) as usize);
+    let mut out = vec![0f32; w * h];
+    for ty in 0..h {
+        for tx in 0..w {
+            let px = frame.pixel(x0 + (tx as f32 * k) as u32, y0 + (ty as f32 * k) as u32);
+            out[ty * w + tx] = 0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32;
+        }
+    }
+    (out, w, h, k)
+}
+
+/// Where the row image `row` (cut `row_y` px below the top of the area, before scrolling) is in
+/// `area` after scrolling: how far it moved up in px, and the match (normalised correlation).
+/// None when no position matches well (the row scrolled out, or the screen changed), or when
+/// rows match about equally and there is no `expected` distance to choose by.
+pub fn find_row(row: &(Vec<f32>, usize, usize, f32), area: &(Vec<f32>, usize, usize, f32), row_y: f32, expected: Option<f32>) -> Option<(f32, f32)> {
+    let (w, h, k) = (row.1, row.2, row.3);
+    let (aw, ah) = (area.1, area.2);
+    if w == 0 || h < 4 || aw != w || ah < h {
+        return None;
+    }
+    // [MEASURED 2026-12-03] plain grey rows of gold crys correlate 0.88 with each other: compare
+    // the details (the icons inside the stars, the ring on the crys just clicked) instead
+    let r = ((8.0 / k).round() as usize).max(2);
+    let (pr, pa) = (&high_pass(&row.0, w, h, r), &high_pass(&area.0, aw, ah, r));
+    let n = (w * h) as f32;
+    let mean_r = pr.iter().sum::<f32>() / n;
+    let sd_r = (pr.iter().map(|v| (v - mean_r).powi(2)).sum::<f32>() / n).sqrt();
+    if sd_r < 4.0 {
+        return None;
+    }
+    let start = (row_y / k).round() as i64;
+    let mut scores: Vec<(i64, f32)> = vec![];
+    for top in 0..=(ah - h) as i64 {
+        if top > start {
+            break; // the list only moves up
+        }
+        let win = &pa[top as usize * w..(top as usize + h) * w];
+        let mean_a = win.iter().sum::<f32>() / n;
+        let sd_a = (win.iter().map(|v| (v - mean_a).powi(2)).sum::<f32>() / n).sqrt();
+        if sd_a < 1.0 {
+            continue;
+        }
+        let c = pr.iter().zip(win).map(|(a, b)| (a - mean_r) * (b - mean_a)).sum::<f32>() / (n * sd_r * sd_a);
+        scores.push((top, c));
+    }
+    let &(_, score) = scores.iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    if score < ROW_MATCH_MIN {
+        return None;
+    }
+    // rows of gold crys look alike (another row scores ~0.86 against ~0.95+): a clear winner is
+    // taken as is, close calls go to the candidate nearest the expected distance, which with a
+    // short page is off by well under half a row
+    let far = (h as f32 * 0.9) as i64; // a row away (the cut is 0.84 of a row tall)
+    let moved = |t: i64| (start - t) as f32 * k;
+    let mut peaks: Vec<(i64, f32)> = vec![];
+    for &(t, c) in scores.iter().filter(|s| s.1 >= score - ROW_MATCH_MARGIN) {
+        match peaks.iter_mut().find(|p| (p.0 - t).abs() <= far) {
+            Some(p) if c > p.1 => *p = (t, c),
+            Some(_) => {}
+            None => peaks.push((t, c)),
+        }
+    }
+    let pick = if peaks.len() == 1 {
+        peaks[0]
+    } else {
+        let e = expected?;
+        *peaks.iter().min_by(|a, b| (moved(a.0) - e).abs().total_cmp(&(moved(b.0) - e).abs()))?
+    };
+    Some((moved(pick.0), pick.1))
+}
+
+/// Correlation a found row needs; other rows within this of the best are a close call.
+pub const ROW_MATCH_MIN: f32 = 0.85;
+pub const ROW_MATCH_MARGIN: f32 = 0.08;
+
+/// `v` minus its `2r+1` box blur: the fine detail only.
+fn high_pass(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    // summed-area table for the blur
+    let mut sat = vec![0f64; (w + 1) * (h + 1)];
+    for y in 0..h {
+        let mut row = 0f64;
+        for x in 0..w {
+            row += v[y * w + x] as f64;
+            sat[(y + 1) * (w + 1) + x + 1] = sat[y * (w + 1) + x + 1] + row;
+        }
+    }
+    let mut out = vec![0f32; w * h];
+    for y in 0..h {
+        let (y0, y1) = (y.saturating_sub(r), (y + r + 1).min(h));
+        for x in 0..w {
+            let (x0, x1) = (x.saturating_sub(r), (x + r + 1).min(w));
+            let sum = sat[y1 * (w + 1) + x1] - sat[y0 * (w + 1) + x1] - sat[y1 * (w + 1) + x0] + sat[y0 * (w + 1) + x0];
+            let n = ((y1 - y0) * (x1 - x0)) as f64;
+            out[y * w + x] = v[y * w + x] - (sum / n) as f32;
+        }
+    }
+    out
+}
+
 
 /// Gray copy of `rect` scaled to ~120 px tall (enough to register a scroll, fast to compare).
 /// Returns (pixels row-major, width, height, px per sample).

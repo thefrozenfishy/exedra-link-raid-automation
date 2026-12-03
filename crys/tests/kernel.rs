@@ -501,3 +501,34 @@ fn digit_reader_survives_noise_and_odd_rects() {
         let _ = crys_kernel::digits::read_digits(&c);
     }
 }
+
+/// Paging on a PC whose 10 wheel notches moved 4.5 rows instead of 4 (a user's recording,
+/// 2026-12-03, scaled to 637x359): the expected-distance guess was half a row off and a row was
+/// skipped. The last read row is found again by its icons: mid-scroll it has moved up (about two
+/// rows here), and once it has scrolled out of view nothing may be "found".
+#[test]
+fn grid_page_finds_the_last_row_again() {
+    use crys_kernel::crys::{find_row, gray_rect, grid_strip_rect, last_row_rect};
+    let l = Layout::new(637, 359, Platform::Pc);
+    let r = crys_kernel::regions::crys();
+    let cols = grid_columns(&l, &r);
+    let row0 = r.tap_point(&l, "crys_nr_0_0").unwrap().1;
+    let step = r.tap_point(&l, "crys_nr_0_1").unwrap().1 - row0;
+    let last = r.tap_point(&l, "crys_nr_0_3").unwrap().1;
+    let strip = grid_strip_rect(&cols, row0, last, step, &l);
+    let row = last_row_rect(strip, last, step);
+    let a = load("tests/assets/stock_scroll_pc_637x359_a.png");
+    let row_a = gray_rect(&a, row, 1.0);
+    // not moved: found where it was
+    let (m0, _) = find_row(&row_a, &gray_rect(&a, strip, 1.0), row.y0 - strip.y0, None).expect("found unmoved");
+    assert!(m0.abs() < 1.0, "{m0}");
+    let b = gray_rect(&load("tests/assets/stock_scroll_pc_637x359_b.png"), strip, 1.0);
+    let (m1, s1) = find_row(&row_a, &b, row.y0 - strip.y0, None).expect("found mid-scroll");
+    eprintln!("mid-scroll: {:.2} rows, match {s1:.2}", m1 / step);
+    assert!(m1 / step > 1.0 && m1 / step < 3.0, "{:.2} rows", m1 / step);
+    // a wildly wrong expectation can't pull it to another row when the match is clear
+    let (m2, _) = find_row(&row_a, &b, row.y0 - strip.y0, Some(3.0 * step)).unwrap();
+    assert_eq!(m1, m2);
+    let gone = find_row(&row_a, &gray_rect(&load("tests/assets/stock_scroll_pc_637x359_c.png"), strip, 1.0), row.y0 - strip.y0, Some(2.4 * step));
+    assert!(gone.is_none(), "{gone:?}");
+}

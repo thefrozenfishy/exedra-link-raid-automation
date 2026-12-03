@@ -63,9 +63,9 @@ crys_reader --phone --debug      # the real run, same flow as on PC
   an EX crys popup).
   "Scroll to the end" is one swipe over the whole list height; the reader then checks the screen
   and only swipes again if needed (panel not readable yet / list still moving towards the top).
-- The scroll between the two Stock grid pages is the one phone setting not measured yet: if the
-  second page starts too high/low, adjust `--notch-px` (default 72.6). `crys_reader scroll 10` on the
-  Stock screen should move the grid exactly 4 rows.
+- Stock grid pages (6 notches) are measured by finding the last read row again, so the scroll
+  speed doesn't need to match `--notch-px` (default 72.6) exactly; the debug log says
+  `grid paged … last row found again` per page, or `estimated` when it fell back.
 - In PowerShell, `adb exec-out screencap -p > x.png` corrupts the PNG (UTF-16 re-encoding). Use
   `crys_reader screenshot --phone x.png` or `adb shell screencap -p /sdcard/x.png` + `adb pull`.
 
