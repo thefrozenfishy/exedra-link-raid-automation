@@ -1,0 +1,19 @@
+[package]
+name = "crys-kernel"
+version = "0.1.0"
+edition = "2021"
+description = "Crys reader kernel: regions, name matching and the reading loop on top of exedra-core. Shells (Windows exe, Android app) provide capture, input and OCR."
+license = "MIT"
+
+[dependencies]
+exedra-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+image = { version = "0.25", default-features = false, features = ["png"] }
+imageproc = { version = "0.25", default-features = false }
+# raw deflate for the "Send to Toolbox" link (already in the tree via png)
+miniz_oxide = "0.8"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

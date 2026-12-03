@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["core", "kernel", "crys", "shells/cli", "shells/android/rust"]
+
+[profile.release]
+opt-level = 3
+strip = true
+# a wrapped subtraction once turned into a 370 GB allocation that closed the app without a
+# word; with checks it is a panic, which the bot loop logs and survives (like v1's except)
+overflow-checks = true

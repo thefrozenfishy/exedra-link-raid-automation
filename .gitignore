@@ -9,9 +9,28 @@ friends.txt
 hates.txt
 ex_drops
 gold_drops
-test*
+/test*
 continue
 daily_counter
 *.exe
 crys_export/
 crisis_stats/
+
+/target/
+link_raid_app.json
+
+# Android build output
+shells/android/.gradle/
+shells/android/build/
+shells/android/app/build/
+shells/android/app/src/main/jniLibs/
+shells/android/local.properties
+
+# crys reader output and overlay settings (written next to the exe)
+my_crys*.json
+crys_reader_settings.json
+screenshots/
+layouts/
+.history/
+/recon
+/recon_pack.tgz
