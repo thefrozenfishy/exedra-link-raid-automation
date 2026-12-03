@@ -20,6 +20,7 @@ struct Mock {
     captures: u32,
     stop_after: Option<u32>,
     now: i64,
+    logs: Vec<String>,
 }
 
 impl Mock {
@@ -34,6 +35,7 @@ impl Mock {
             captures: 0,
             stop_after: None,
             now: 1_764_000_000_000,
+            logs: vec![],
         }
     }
 }
@@ -67,7 +69,9 @@ impl Platform for Mock {
     fn now_ms(&self) -> i64 {
         self.now
     }
-    fn log(&mut self, _l: LogLevel, _m: &str) {}
+    fn log(&mut self, _l: LogLevel, m: &str) {
+        self.logs.push(m.to_string());
+    }
     fn save_screenshot(&mut self, f: &Frame, t: &str) -> PResult<()> {
         assert_eq!((f.width, f.height), (1024, 576), "a full screenshot");
         self.shots.push(t.to_string());
@@ -313,4 +317,27 @@ fn y_misreads_still_match() {
     assert!(!has("part", "arty"));
     assert_eq!(state_for(&["", "Partu", "", ""]), State::PlayJoinScreen);
     assert_eq!(state_for(&["", "Partv", "SKIP"]), State::PlayHostScreen);
+}
+
+/// A boss change mid-run no longer stops the bot on the spot (crystalis farming went down with
+/// it): only on a screen where it would host or join.
+#[test]
+fn boss_change_stops_only_at_link_raid_screens() {
+    use lra_kernel::platform::PlatformError;
+    use lra_kernel::raid::{is_link_raid_screen, BossEntry};
+    let m0 = Mock::new(&[]).now;
+    let schedule = vec![
+        BossEntry { start_ms: m0 - 60_000, boss: "ai".into(), offset: 0.1 },
+        BossEntry { start_ms: m0 + 5_000, boss: "other".into(), offset: 0.2 },
+    ];
+    // nothing on screen but unknown ones: runs on past the change until stopped
+    let mut m = Mock::new(&[]);
+    m.stop_after = Some(60);
+    let r = RaidBot::new(&mut m, lra_kernel::regions::builtin(), settings(), Lists::default(), schedule, "test").unwrap().run();
+    assert!(matches!(r, Err(PlatformError::Stopped)), "{r:?}");
+    assert!(m.now > m0 + 15_000, "ran past the change (and a boss check)");
+    assert!(m.logs.iter().any(|l| l.contains("The boss has changed")));
+
+    assert!(is_link_raid_screen(State::JoinScreen) && is_link_raid_screen(State::HomeScreenCanHost));
+    assert!(!is_link_raid_screen(State::CrysRetryScreen) && !is_link_raid_screen(State::ResultsScreen));
 }

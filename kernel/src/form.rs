@@ -95,7 +95,7 @@ pub const FIELDS: &[Field] = &[
     fn_(Page::LinkRaid, "general", "first_host_of_the_day_diff", "First host of the day", "The first hosted battle of the day uses this level instead.", Kind::Diff, "auto_host"),
     f(Page::LinkRaid, "general", "refill_lp", "Refill LP", "Use 3 rings to refill LP once a day.", Kind::Bool),
     f(Page::LinkRaid, "general", "automatically_turn_on_auto", "Turn on full auto", "Switches a battle to full auto when it is on manual or semi-auto.", Kind::Bool),
-    f(Page::LinkRaid, "general", "use_online_boss", "Get the boss from the schedule", "Looks up the current link raid boss online.", Kind::Bool),
+    f(Page::LinkRaid, "general", "use_online_boss", "Get the boss from the schedule", "Looks up the current link raid boss online. When the boss changes, the bot stops at the next Link Raid screen so you can redo your teams; crystalis farming keeps going until then.", Kind::Bool),
     f(Page::LinkRaid, "general", "boss", "Boss", "Used when the schedule is off or can't be fetched; tells the tool where the level is shown.", Kind::Choice(BOSSES)),
     // Who to join
     f(Page::Joining, "general", "join_friends", "Join friends", "Always join when one of the top 3 players is in friends.txt or your union.", Kind::Bool),

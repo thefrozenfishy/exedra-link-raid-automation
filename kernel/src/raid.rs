@@ -209,6 +209,8 @@ pub struct RaidBot<'a, P: Platform> {
     orb_colour: &'static str,
     crys_to_lr_swap_ms: Option<i64>,
     boss_offset: f32,
+    /// the online boss changed since the start: stop at the next link raid screen
+    boss_changed: bool,
 }
 
 /// Which corner of a rect v1 clicked (`click(box[0], box[1])` / `click(box[2], box[3])`).
@@ -239,6 +241,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             orb_colour: "",
             crys_to_lr_swap_ms: None,
             boss_offset: 0.0,
+            boss_changed: false,
         };
         bot.boss_offset = bot.current_boss_offset();
         Ok(bot)
@@ -485,7 +488,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
     }
 
-    /// v1 `setup_text_locations`: re-read the window/screen size; stop if the boss changed.
+    /// v1 `setup_text_locations`: re-read the window/screen size; note a boss change.
     fn setup(&mut self, first: bool) -> PResult<()> {
         self.layout = self.p.layout()?;
         self.frame = None;
@@ -493,12 +496,16 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             "Client area resolution is {}x{} (safe {}/{})",
             self.layout.width, self.layout.height, self.layout.safe_left, self.layout.safe_right
         ));
-        if !first {
+        if !first && !self.boss_changed {
             let now = self.current_boss_offset();
             if (now - self.boss_offset).abs() > 1e-4 {
-                return Err(PlatformError::Other(
-                    "IMPORTANT: Boss has changed. Redo your teams and restart the application".into(),
-                ));
+                // v1 stopped right here; crystalis farming and finishing joined battles don't
+                // depend on the boss, so only stop once the bot is about to host or join
+                self.boss_changed = true;
+                self.log(
+                    LogLevel::Warn,
+                    "The boss has changed: the bot stops at the next Link Raid screen (other screens keep going)",
+                );
             }
         }
         Ok(())
@@ -1343,9 +1350,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             i += 1;
             // v1 wraps the whole tick in `except Exception: logger.exception(...)`: a bug on one
             // odd screen is logged and the next tick goes on. Same here, panics included.
+            let mut boss_stop = false;
             let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> PResult<()> {
                 let state = self.current_state()?;
                 self.info(format!("Current State: {}", state_name(state)));
+                if self.boss_changed && is_link_raid_screen(state) {
+                    boss_stop = true;
+                    return Ok(());
+                }
                 unmatched = if state == State::NoAction { unmatched + 1 } else { 0 };
                 if self.s.general.debug_mode {
                     // NO_ACTION: the screen it got stuck on (3 ticks in a row, so not a loading
@@ -1357,6 +1369,11 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 }
                 self.handle(state)
             }));
+            if boss_stop {
+                return Err(PlatformError::Other(
+                    "IMPORTANT: Boss has changed. Redo your teams and restart the application".into(),
+                ));
+            }
             match tick {
                 Ok(Ok(())) => {}
                 Ok(Err(PlatformError::Stopped)) => return Err(PlatformError::Stopped),
@@ -1383,6 +1400,26 @@ pub fn has(t: &str, word: &str) -> bool {
 }
 
 /// v1 state names (`CurrentState.X.name`), for logs.
+/// Screens where the boss matters: hosting or joining picks teams for it. After a boss change
+/// the bot stops on these and keeps going everywhere else (crystalis, results, popups).
+pub fn is_link_raid_screen(s: State) -> bool {
+    use State::*;
+    matches!(
+        s,
+        HomeScreenCanHost
+            | HomeScreenCannotHost
+            | HomeScreenWaitingForFirstGameToFinish
+            | HostScreen
+            | ExScreen
+            | CurrentlyHostingScreen
+            | JoinScreen
+            | TopJoinIsFull
+            | NoJoinsFound
+            | PlayHostScreen
+            | PlayJoinScreen
+    )
+}
+
 /// Digit confidence a full-lobby "10" needs (see `current_state`).
 const FULL_LOBBY_MIN_SCORE: f32 = 0.75;
 
