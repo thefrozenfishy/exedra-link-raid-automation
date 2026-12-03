@@ -7,7 +7,8 @@
 //! that is, with every OCR read, and saves it to `recon/<w>x<h>/`:
 //!
 //! - `<STATE>.png` + `.log` the first time a screen is recognised (kept across runs: delete the
-//!   file to take it again),
+//!   file to take it again), `<STATE>__2.png`... for a clearly different picture read as the same
+//!   screen (often a misread),
 //! - `unknown_<n>.png` + `.log` for each different screen it doesn't recognise,
 //! - `manual_<n>.png` + `.log` whenever Ctrl+Shift+P is pressed (any screen it skipped).
 //!
@@ -61,6 +62,9 @@ fn diff(a: &Thumb, b: &Thumb) -> u32 {
 const STILL: u32 = 2;
 /// The same screen as one already checked (a little animation, a counter ticking).
 const SAME_SCREEN: u32 = 6;
+/// Another picture under a screen name already saved: the same screen with other contents (a
+/// different boss, other numbers) measured 0-15, different screens 8-50: errs towards keeping.
+const DIFFERENT_SCREEN: u32 = 12;
 
 fn next_free(dir: &PathBuf, prefix: &str) -> u32 {
     (1..).find(|n| !dir.join(format!("{prefix}_{n}.png")).exists()).unwrap()
@@ -85,6 +89,7 @@ pub fn cmd_recon(a: &Args) -> Result<(), String> {
     let mut still = 0;
     let mut checked: Option<Thumb> = None;
     let mut unknowns: Vec<Thumb> = vec![];
+    let mut saved_thumbs: std::collections::HashMap<String, Vec<Thumb>> = Default::default();
     let mut size = (0, 0);
     while !shell.stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(500));
@@ -101,6 +106,7 @@ pub fn cmd_recon(a: &Args) -> Result<(), String> {
             }
             size = (f.width, f.height);
             unknowns.clear();
+            saved_thumbs.clear();
             checked = None;
         }
         let t = thumb(&f);
@@ -138,10 +144,25 @@ pub fn cmd_recon(a: &Args) -> Result<(), String> {
                 unknowns.push(t.clone());
                 Some(format!("unknown_{}", next_free(&dir, "unknown")))
             }
-        } else if dir.join(format!("{state}.png")).exists() {
-            None
-        } else {
+        } else if !dir.join(format!("{state}.png")).exists() {
             Some(state.clone())
+        } else {
+            // already have this screen: keep another only if it looks clearly different (a
+            // screen misread as one already saved would otherwise vanish)
+            let saved = saved_thumbs.entry(state.clone()).or_insert_with(|| {
+                (1..)
+                    .map(|n| if n == 1 { dir.join(format!("{state}.png")) } else { dir.join(format!("{state}__{n}.png")) })
+                    .take_while(|p| p.exists())
+                    .filter_map(|p| crate::load_frame(&p).ok().map(|f| thumb(&f)))
+                    .collect()
+            });
+            if saved.iter().any(|u| diff(u, &t) <= DIFFERENT_SCREEN) {
+                None
+            } else {
+                saved.push(t.clone());
+                let n = (2..).find(|n| !dir.join(format!("{state}__{n}.png")).exists()).unwrap();
+                Some(format!("{state}__{n}"))
+            }
         };
         match name {
             Some(n) => {
