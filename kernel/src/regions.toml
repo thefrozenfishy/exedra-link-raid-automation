@@ -457,3 +457,7 @@ ax = 0.0
 rect = [0.735, 0.88, 0.95, 0.935]
 ax = 0.544
 mobile_dy = 30.0
+
+[battle_time_expired_ok]
+# "The battle in progress ended. The valid battle time expired." popup's OK (PC 1024x576, 2026-12-03)
+point = [0.5, 0.727]

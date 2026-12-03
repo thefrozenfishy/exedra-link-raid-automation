@@ -83,6 +83,9 @@ pub enum State {
     TitleScreen,
     /// "asset update required. Begin download?" after a new game day/patch (new in the Rust port)
     AssetDownload,
+    /// "The battle in progress ended. The valid battle time expired." with a single OK (new in
+    /// the Rust port; v1 got stuck)
+    BattleTimeExpired,
 }
 
 /// Player lists for joining (v1 friends.txt, hates.txt and the online community list),
@@ -880,6 +883,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if err.contains("d0wn10ad") {
             return Ok(AssetDownload);
         }
+        if err.contains("exp1red") {
+            return Ok(BattleTimeExpired);
+        }
         if has(&err, "w1thy0ur") {
             return Ok(HostSkipPrompt);
         }
@@ -1126,6 +1132,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             ReturningToTitle => self.click_name("returning_to_title_ok")?,
             TitleScreen => self.click_name("title_tap_to_start")?,
             AssetDownload => self.click_name("asset_download_ok")?,
+            BattleTimeExpired => self.click_name("battle_time_expired_ok")?,
             HostSkipPrompt => self.click_name("play_button")?,
             HomeScreenCannotHost | HomeScreenWaitingForFirstGameToFinish => {
                 let now = self.p.now_ms();
@@ -1467,6 +1474,7 @@ pub fn state_name(s: State) -> &'static str {
         ReturningToTitle => "RETURNING_TO_TITLE",
         TitleScreen => "TITLE_SCREEN",
         AssetDownload => "ASSET_DOWNLOAD",
+        BattleTimeExpired => "BATTLE_TIME_EXPIRED",
         ConnectionIssue => "CONNECTION_ISSUE",
         HostSkipPrompt => "HOST_SKIP_PROMPT",
         ClaimHostResults => "CLAIM_HOST_RESULTS",

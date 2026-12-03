@@ -111,6 +111,7 @@ fn state_order_follows_v1() {
     assert_eq!(state_for(&["", "", "", "", "", "", "", "", "Join"]), State::JoinScreen);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "The battle has ended"]), State::BattleAlreadyEnded);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "Returning to Title screen."]), State::ReturningToTitle);
+    assert_eq!(state_for(&["", "", "", "", "", "", "", "The battle in progress ended. The valid battle time expired."]), State::BattleTimeExpired);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "Begin download?"]), State::AssetDownload);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "", "Retreat"]), State::JoinedBattlesScreen);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "", "Retry"]), State::SaRetry);
