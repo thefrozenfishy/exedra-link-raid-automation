@@ -111,9 +111,17 @@ mobile_dy = 15
 
 [skip_box]
 rect = [0.3, 0.8, 0.4, 0.86]
+# the party dialog's buttons sit 14 px lower on a phone than on PC ("Skip" text 909-946 at
+# 22:9 vs 895-930 ref px on PC, 2026-12-03; the dialog itself doesn't move with screen shape);
+# 22 centres the text in the box (14-16 cut it at the bottom edge and read garbage)
+mobile_dy = 22.0
 
 [skip_box2]
 rect = [0.45, 0.8, 0.55, 0.86]
+# the party dialog's buttons sit 14 px lower on a phone than on PC ("Skip" text 909-946 at
+# 22:9 vs 895-930 ref px on PC, 2026-12-03; the dialog itself doesn't move with screen shape);
+# 22 centres the text in the box (14-16 cut it at the bottom edge and read garbage)
+mobile_dy = 22.0
 
 [play_box]
 rect = [0.6, 0.84, 0.7, 0.9]

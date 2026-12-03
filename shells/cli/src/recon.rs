@@ -10,7 +10,8 @@
 //!   file to take it again), `<STATE>__2.png`... for a clearly different picture read as the same
 //!   screen (often a misread),
 //! - `unknown_<n>.png` + `.log` for each different screen it doesn't recognise,
-//! - `manual_<n>.png` + `.log` whenever Ctrl+Shift+P is pressed (any screen it skipped).
+//! - `manual_<n>.png` + `.log` whenever Ctrl+Shift+P is pressed (any screen it skipped),
+//! - `safe.txt`: the notch inset (left,right) it read with, which `check-screens` uses.
 //!
 //! The second pass labels them with the right screen (the native `debug/steps/` screenshots are
 //! the answer key) and turns them into test fixtures, so every resolution is checked at once.
@@ -120,6 +121,10 @@ pub fn cmd_recon(a: &Args) -> Result<(), String> {
 
         let dir = PathBuf::from(format!("recon/{}x{}", f.width, f.height));
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        // the notch inset these were read with: check-screens reads them back the same way
+        if let crate::Backend::Phone { safe, .. } = &shell.backend {
+            let _ = std::fs::write(dir.join("safe.txt"), format!("{},{}\n", safe.0, safe.1));
+        }
         let tmp_log = dir.join("_reading.log");
         shell.log = std::fs::File::create(&tmp_log).ok();
         let state = {
@@ -269,6 +274,13 @@ pub fn cmd_check_screens(a: &Args) -> Result<(), String> {
         };
         let mut one = a.clone();
         one.image = Some(p.clone());
+        if one.safe.is_none() {
+            // recon's note of the notch inset the folder was taken with
+            if let Ok(t) = std::fs::read_to_string(dir.join("safe.txt")) {
+                one.safe = t.trim().split_once(',').and_then(|(l, r)| Some((l.trim().parse().ok()?, r.trim().parse().ok()?)));
+                one.phone = true;
+            }
+        }
         let (b, layout) = backend(&one, &settings.general.exe_name)?;
         let mut shell = new_shell(&one, b, layout, false, true)?;
         let got = {

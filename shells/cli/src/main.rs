@@ -109,7 +109,8 @@ pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
             }
             "--safe" => {
                 let v = val("--safe")?;
-                let (l, r) = v.split_once(',').ok_or("--safe takes left,right")?;
+                // `--safe 110` = both sides
+                let (l, r) = v.split_once(',').unwrap_or((&v, &v));
                 a.safe = Some((l.trim().parse().map_err(|_| "bad --safe")?, r.trim().parse().map_err(|_| "bad --safe")?));
             }
             "--notch-px" => a.notch_px = val("--notch-px")?.parse().map_err(|_| "bad --notch-px")?,
