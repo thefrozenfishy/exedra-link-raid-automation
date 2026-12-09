@@ -407,6 +407,30 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(t)
     }
 
+    /// The play mode's upper line read for small windows: upscaled before thresholding, and the
+    /// threshold taken from the crop itself (its brightest 15%), black text on white. At 1024x576
+    /// "SEMI" is ~7 px tall and v1's fixed 180 left bits of it (Tesseract: "SEMI)" this way,
+    /// "m" or nothing the v1 way; Windows OCR nothing).
+    fn play_mode_text_scaled(&mut self) -> PResult<String> {
+        let r = self.rect("upper_current_play_mode");
+        // the screen's own pixels (a phone's are sharper than v1's 576p scale)
+        let g = imgops::to_gray(&imgops::frame_to_rgb(&self.frame()?.crop(r)));
+        let k = (72.0 / g.height().max(1) as f32).ceil().max(2.0) as u32;
+        let up = imgops::blur(&imgops::resize_gray(&g, g.width() * k, g.height() * k, FilterType::Lanczos3), k as f32 / 3.0);
+        let mut vals: Vec<u8> = up.pixels().map(|p| p.0[0]).collect();
+        vals.sort_unstable();
+        let t = vals[(vals.len() as f32 * 0.85) as usize];
+        let mut bw = up.clone();
+        for p in bw.pixels_mut() {
+            p.0[0] = if p.0[0] > t { 0 } else { 255 };
+        }
+        let bw = imgops::pad(&bw, 20, 255);
+        let raw = self.p.ocr(&imgops::gray_to_frame(&bw), &OcrRequest { mode: OcrMode::Line, whitelist: None })?;
+        let t = normalize_1_and_0(&raw.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>());
+        self.debug(format!("upper_current_play_mode (scaled) > {raw:?} -> {t:?}"));
+        Ok(t)
+    }
+
     /// v1 `get_nrs_in_img`: the digits in a region (0 if none).
     fn nrs(&mut self, name: &str) -> PResult<u32> {
         let r = self.rect(name);
@@ -1060,8 +1084,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
         // the hub, where v1's "Quests" read in crys_retry_box misses on phones (see regions.toml);
         // last, so the reads before it stay in v1's order
-        // the crys battle failed screen, when "FAILED" (above) didn't read; last, so the reads
-        // before it stay in v1's order
+        // semi auto, when the play mode read above missed it: v1's threshold at 180 leaves only
+        // bits of "SEMI" in a small window (1024x576: the letters peak at ~206 after the blur);
+        // last, so the reads before it stay in v1's order
+        let semi = self.play_mode_text_scaled()?;
+        if semi.contains("sem") || semi.contains("em1") {
+            return Ok(BattleOnSemi);
+        }
+        // the crys battle failed screen, when "FAILED" (above) didn't read
         let quest_list = self.text("crys_failed_quest_list")?;
         if quest_list.contains("quest") && quest_list.contains("back") {
             return Ok(CrysFailed);
