@@ -1060,6 +1060,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
         // the hub, where v1's "Quests" read in crys_retry_box misses on phones (see regions.toml);
         // last, so the reads before it stay in v1's order
+        // the crys battle failed screen, when "FAILED" (above) didn't read; last, so the reads
+        // before it stay in v1's order
+        let quest_list = self.text("crys_failed_quest_list")?;
+        if quest_list.contains("quest") && quest_list.contains("back") {
+            return Ok(CrysFailed);
+        }
         let hub = self.text("home_quests_box")?;
         if hub.contains("ques") && hub.contains("party") {
             return Ok(HomeScreen);
