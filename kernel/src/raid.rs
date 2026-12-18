@@ -214,6 +214,9 @@ pub struct RaidBot<'a, P: Platform> {
     boss_offset: f32,
     /// the online boss changed since the start: stop at the next link raid screen
     boss_changed: bool,
+    /// the Link Raid home screen last seen had the Great Hunt button (Play and Backup Requests
+    /// moved right): its taps use the `_gh` regions
+    great_hunt: bool,
 }
 
 /// Which corner of a rect v1 clicked (`click(box[0], box[1])` / `click(box[2], box[3])`).
@@ -245,6 +248,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             crys_to_lr_swap_ms: None,
             boss_offset: 0.0,
             boss_changed: false,
+            great_hunt: false,
         };
         bot.boss_offset = bot.current_boss_offset();
         Ok(bot)
@@ -405,6 +409,59 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         let t: String = raw.to_lowercase().chars().filter(|c| "fulaotmn".contains(*c)).collect();
         self.debug(format!("upper_current_play_mode > {raw:?} -> {t:?}"));
         Ok(t)
+    }
+
+    /// The Link Raid home screen (v1's checks): `great_hunt` reads the regions for the layout with
+    /// the Great Hunt button, where Play and Backup Requests sit 0.10 of the width further right
+    /// (PC 1280x720, 2026-12-19). None when it isn't the home screen.
+    fn link_raid_home(&mut self, great_hunt: bool) -> PResult<Option<State>> {
+        use State::*;
+        let n = |base: &str| if great_hunt { format!("{base}_gh") } else { base.to_string() };
+        let in_progress = self.text01(&n("in_progress_box"))?;
+        if in_progress.contains("v1ewresu1ts") {
+            self.great_hunt = great_hunt;
+            return Ok(Some(HomeScreenCanHost));
+        }
+        let hostable = self.text01(&n("can_host_box"))?;
+        if !has(&hostable, "p1ay") {
+            return Ok(None);
+        }
+        self.great_hunt = great_hunt;
+        let ongoing = self.text01(&n("ongoing_hosts_box"))?;
+        if ongoing.contains("resu") {
+            return Ok(Some(ClaimHostResults));
+        }
+        if !self.s.general.auto_host {
+            return Ok(Some(HomeScreenCannotHost));
+        }
+        let ended = self.nrs(&n("battles_ended"))?;
+        let joined = self.nrs(&n("battles_joined"))?;
+        if ended + joined >= 18 {
+            return Ok(Some(HomeScreenCannotHost));
+        }
+        if in_progress.contains("1n") {
+            return Ok(Some(HomeScreenCannotHost));
+        }
+        match playable_counts(&hostable) {
+            // "Playable 0/10" and the like (v1 knew only x/6 and looked for any 0 or 5)
+            Some((left, max)) => {
+                if left == 0 {
+                    return Ok(Some(HomeScreenCannotHost));
+                }
+                if left + 1 == max && ongoing.contains("gress") {
+                    return Ok(Some(HomeScreenWaitingForFirstGameToFinish));
+                }
+            }
+            None => {
+                if hostable.contains('0') {
+                    return Ok(Some(HomeScreenCannotHost));
+                }
+                if hostable.contains('5') && ongoing.contains("gress") {
+                    return Ok(Some(HomeScreenWaitingForFirstGameToFinish));
+                }
+            }
+        }
+        Ok(Some(HomeScreenCanHost))
     }
 
     /// The play mode's upper line read for small windows: upscaled before thresholding, and the
@@ -960,34 +1017,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if self.text("party_suggest_box")?.contains("suggest") {
             return Ok(CurrentlyHostingScreen);
         }
-        let in_progress = self.text01("in_progress_box")?;
-        if in_progress.contains("v1ewresu1ts") {
-            return Ok(HomeScreenCanHost);
-        }
-        let hostable = self.text01("can_host_box")?;
-        if has(&hostable, "p1ay") {
-            let ongoing = self.text01("ongoing_hosts_box")?;
-            if ongoing.contains("resu") {
-                return Ok(ClaimHostResults);
-            }
-            if !self.s.general.auto_host {
-                return Ok(HomeScreenCannotHost);
-            }
-            let ended = self.nrs("battles_ended")?;
-            let joined = self.nrs("battles_joined")?;
-            if ended + joined >= 18 {
-                return Ok(HomeScreenCannotHost);
-            }
-            if in_progress.contains("1n") {
-                return Ok(HomeScreenCannotHost);
-            }
-            if hostable.contains('0') {
-                return Ok(HomeScreenCannotHost);
-            }
-            if hostable.contains('5') && ongoing.contains("gress") {
-                return Ok(HomeScreenWaitingForFirstGameToFinish);
-            }
-            return Ok(HomeScreenCanHost);
+        if let Some(state) = self.link_raid_home(false)? {
+            return Ok(state);
         }
         if self.text01("tap_to_continue")?.contains("c0nt1nue") {
             return Ok(Continue);
@@ -1096,6 +1127,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if quest_list.contains("quest") && quest_list.contains("back") {
             return Ok(CrysFailed);
         }
+        // the Link Raid home screen with the Great Hunt button, when the normal one didn't read;
+        // last, so the reads before it stay in v1's order
+        if self.text01("great_hunt_box")?.contains("c1ear") {
+            if let Some(state) = self.link_raid_home(true)? {
+                return Ok(state);
+            }
+        }
         let hub = self.text("home_quests_box")?;
         if hub.contains("ques") && hub.contains("party") {
             return Ok(HomeScreen);
@@ -1158,7 +1196,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                     self.click_name("host_button")?;
                 }
             }
-            HomeScreenCanHost => self.click_name("host_screen_button")?,
+            HomeScreenCanHost => {
+                let b = if self.great_hunt { "host_screen_button_gh" } else { "host_screen_button" };
+                self.click_name(b)?
+            }
             BattleAlreadyEnded => {
                 self.click_name("battle_already_ended_ok")?;
                 self.join_with_strongest_team = false;
@@ -1177,10 +1218,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                     self.info("It's been 6:00:00 since swapping to link raid, forcing a swap back to crys farming to not waste QP");
                     self.swap_to_crys_farming(true)?;
                 } else {
-                    self.click_name("join_screen_button")?;
+                    let b = if self.great_hunt { "join_screen_button_gh" } else { "join_screen_button" };
+                    self.click_name(b)?;
                 }
             }
-            ClaimHostResults => self.click_box("ongoing_hosts_box")?,
+            ClaimHostResults => {
+                let b = if self.great_hunt { "ongoing_hosts_box_gh" } else { "ongoing_hosts_box" };
+                self.click_box(b)?
+            }
             BattleOnManual => {
                 if g.automatically_turn_on_auto {
                     self.click_box("current_play_mode")?;
@@ -1438,6 +1483,26 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 /// `t.contains(word)`, also accepting a "y" in `word` read as "v" or "u": Windows OCR reads this
 /// font's small "y" that way on phones ("Partv", "partu", "Plavable"). Every check with a "y"
 /// goes through here, on PC and phone alike.
+/// "Playable 6/6" as read (`p1ayab1e66`: the slash is dropped, i/l -> 1, o -> 0): (left, max).
+/// The max is the shortest digit tail that leaves a count no bigger than it, longest first
+/// ("010" = 0/10, "1010" = 10/10, "66" = 6/6, "56" = 5/6). None when there are no digits.
+pub fn playable_counts(t: &str) -> Option<(u32, u32)> {
+    let digits: String = t.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+    // "p1ayab1e": the 1s inside the word aren't part of the number
+    let digits = digits.as_str();
+    for max_len in [2usize, 1] {
+        if digits.len() <= max_len {
+            continue;
+        }
+        let (left, max) = digits.split_at(digits.len() - max_len);
+        let (Ok(left), Ok(max)) = (left.parse::<u32>(), max.parse::<u32>()) else { continue };
+        if max > 0 && left <= max && !(max_len == 2 && max < 10) {
+            return Some((left, max));
+        }
+    }
+    None
+}
+
 pub fn has(t: &str, word: &str) -> bool {
     t.contains(word) || (word.contains('y') && ["v", "u"].iter().any(|c| t.contains(&word.replace('y', c))))
 }

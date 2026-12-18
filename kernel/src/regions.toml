@@ -477,3 +477,32 @@ point = [0.5, 0.727]
 # the failed screen's "Back to Quest List" button (a won battle shows "Back" / "Retry"): the
 # "FAILED" title's decorative font reads as "FATWED" and the like (PC 1275x717, 2026-12-09)
 rect = [0.52, 0.81, 0.76, 0.89]
+
+# The Link Raid home screen with the Great Hunt button (only during a Great Hunt): Play and Backup
+# Requests sit ~0.10 of the width further right (PC 1280x720, 2026-12-19: "Playable" text
+# 0.328 -> 0.425, "Joined" 0.624 -> 0.727, the Joined/Ended digits +0.103). Read only when the
+# normal layout didn't read (see RaidBot::link_raid_home).
+[great_hunt_box]
+# its "Clearance Rate" label (white on dark; the button's own white-on-gold text reads badly)
+rect = [0.085, 0.7, 0.21, 0.75]
+
+[in_progress_box_gh]
+rect = [0.4, 0.8, 0.55, 0.9]
+
+[can_host_box_gh]
+rect = [0.42, 0.87, 0.535, 0.92]
+
+[ongoing_hosts_box_gh]
+rect = [0.42, 0.69, 0.5, 0.74]
+
+[battles_joined_gh]
+rect = [0.773, 0.86, 0.793, 0.9]
+
+[battles_ended_gh]
+rect = [0.843, 0.86, 0.863, 0.9]
+
+[host_screen_button_gh]
+point = [0.42, 0.85]
+
+[join_screen_button_gh]
+point = [0.803, 0.87]

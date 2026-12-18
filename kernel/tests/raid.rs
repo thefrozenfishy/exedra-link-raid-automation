@@ -342,3 +342,17 @@ fn boss_change_stops_only_at_link_raid_screens() {
     assert!(is_link_raid_screen(State::JoinScreen) && is_link_raid_screen(State::HomeScreenCanHost));
     assert!(!is_link_raid_screen(State::CrysRetryScreen) && !is_link_raid_screen(State::ResultsScreen));
 }
+
+/// "Playable x/y" as read, slash dropped: the Great Hunt (2026-12) made it x/10, where v1's "any
+/// 0 means none left" would never host again.
+#[test]
+fn playable_counts_read() {
+    use lra_kernel::raid::playable_counts;
+    assert_eq!(playable_counts("p1ayab1e66"), Some((6, 6)));
+    assert_eq!(playable_counts("p1ayab1e56"), Some((5, 6)));
+    assert_eq!(playable_counts("p1ayab1e06"), Some((0, 6)));
+    assert_eq!(playable_counts("p1ayab1e010"), Some((0, 10)));
+    assert_eq!(playable_counts("p1ayab1e910"), Some((9, 10)));
+    assert_eq!(playable_counts("p1ayab1e1010"), Some((10, 10)));
+    assert_eq!(playable_counts("p1ayab1e"), None);
+}
