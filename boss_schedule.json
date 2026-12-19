@@ -170,18 +170,18 @@
         "start": "2026-12-03T12:00:00+09:00"
     },
     {
-        "boss": "Unknown",
-        "offset": 0,
+        "boss": "Box",
+        "offset": 0.467,
         "start": "2026-12-18T12:00:00+09:00"
     },
     {
-        "boss": "Unknown",
-        "offset": 0,
+        "boss": "Rose",
+        "offset": 0.438,
         "start": "2026-12-22T12:00:00+09:00"
     },
     {
-        "boss": "Unknown",
-        "offset": 0,
+        "boss": "Horse",
+        "offset": 0.387,
         "start": "2026-12-26T12:00:00+09:00"
     }
 ]
