@@ -164,8 +164,7 @@ game.
   when you asked for 5% is rolled again) and nothing rarer is still missing: an SPD +4 that
   turns up while it hunts crit rate is rolled over, so the slot and the lock items go to the
   crit hunt first. Then the next round, until every target is in (the last one needs no lock).
-- Every Auto Roll is up to 500 rolls, 250,000 coins and 100,000 paint drops; it starts the next
-  500 by itself. Stop it any time (Stop on the panel, or **Ctrl+Shift+Q** on Windows).
+- Stop on the panel, or **Ctrl+Shift+Q** on Windows.
 
 ## Updates
 

@@ -479,7 +479,7 @@ impl App {
             }
         });
         ui.label(
-            RichText::new("Every Auto Roll is up to 500 rolls (250,000 coins); it keeps going until every target is hit. Ctrl+Shift+Q stops.")
+            RichText::new("Ctrl+Shift+Q to stop")
                 .color(MUTED)
                 .size(11.5),
         );
