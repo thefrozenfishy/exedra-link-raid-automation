@@ -524,6 +524,39 @@ pub fn read(
     }
 }
 
+/// One reroll run (the crys reroller): rolls the open crys's boost effects with Auto Roll until
+/// every target is perm-locked. Same window, OCR and phone handling as [`read`].
+pub fn reroll(
+    a: &Args,
+    targets: Vec<crys_kernel::reroll::Target>,
+    stop: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+    hooks: Option<Arc<dyn Hooks>>,
+) -> Result<Outcome, String> {
+    let (backend, layout) = if a.phone {
+        let adb = connect_phone(a)?;
+        let f = adb.screencap()?;
+        if f.height > f.width {
+            return Err("The phone is in portrait. Open the game on a crys's Boost Effect Roll first.".into());
+        }
+        let l = phone_layout(a, &f, Some(&adb));
+        (Backend::Phone(adb), l)
+    } else {
+        pc_backend(a)?
+    };
+    let mut shell = new_shell(a, backend, layout, stop)?;
+    shell.pause = pause;
+    shell.hooks = hooks;
+    shell.log(LogLevel::Debug, &format!("version {VERSION}, layout {}x{} safe {}/{}", layout.width, layout.height, layout.safe_left, layout.safe_right));
+    let opts = crys_kernel::reroll::RerollOptions { targets, sleep_multiplier: a.sleep, debug: a.debug };
+    let mut r = crys_kernel::reroll::Reroller::new(&mut shell, opts).map_err(|e| format!("{e:?}"))?;
+    match r.run() {
+        Ok(()) => Ok(Outcome::Done(0)),
+        Err(PlatformError::Stopped) => Ok(Outcome::Stopped(0)),
+        Err(PlatformError::NoGame(m)) | Err(PlatformError::Other(m)) => Err(m),
+    }
+}
+
 /// Console mode (`--auto`, `--phone`).
 fn cmd_read(a: &Args) -> Result<(), String> {
     println!("Reading all crys and subcrys, let the game be until this terminates naturally.");

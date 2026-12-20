@@ -6,6 +6,7 @@
 
 pub use exedra_core::{digits, imgops, layout, platform, vision};
 pub mod crys;
+pub mod reroll;
 pub mod regions;
 
 pub use layout::{Layout, Platform as Os, PxRect};

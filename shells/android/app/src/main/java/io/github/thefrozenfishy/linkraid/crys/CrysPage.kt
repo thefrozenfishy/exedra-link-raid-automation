@@ -80,9 +80,21 @@ class CrysPage(
     // ------------------------------------------------------------------ the page
 
     fun build() {
+        // the app's bottom nav picks the crys reader or the reroller (CrysStore.tool)
+        val reroll = CrysStore.rerolling(this)
+        if (reroll) {
+            buildReroll()
+            return
+        }
         root.addView(Look.text(this, p, "Reads the crystalis, levels and ascension of every kioku into a file for TFF's Exedra Toolbox.", 14f, p.muted)
             .apply { setPadding(0, dp(4), 0, dp(4)) })
 
+        setupCard()
+
+        buildRead()
+    }
+
+    private fun setupCard() {
         card("1. Setup") {
             if (serviceEnabled()) {
                 para("✓ Accessibility service is on.", p.success)
@@ -99,6 +111,9 @@ class CrysPage(
             }
         }
 
+    }
+
+    private fun buildRead() {
         val files = CrysStore.files(this)
         card("2. Settings") {
             para("Output", p.muted, 13f)
@@ -184,6 +199,10 @@ class CrysPage(
             }
         }
 
+        logsCard()
+    }
+
+    private fun logsCard() {
         card("Logs") {
             val log = RunLog.latest(this@CrysPage)
             if (log == null) {
@@ -193,6 +212,66 @@ class CrysPage(
                 action("Share latest log") { CrysStore.share(this@CrysPage, log, "text/plain") }
             }
         }
+    }
+
+    /** The crys reroller: targets, then the run over the game. */
+    private fun buildReroll() {
+        root.addView(Look.text(this, p, "Rolls a crystalis's boost effects with the game's Auto Roll until the targets you pick are perm-locked, rarest first.", 14f, p.muted)
+            .apply { setPadding(0, dp(4), 0, dp(4)) })
+        setupCard()
+        card("2. Targets") {
+            para("Up to three. S is the game's top rarity: either of the two values; or only the top one.", p.muted, 13f)
+            val targets = CrysStore.rerollTargets(this@CrysPage)
+            val labels = listOf("—") + CrysStore.EFFECTS.map { it.second }
+            for (i in 0 until 3) {
+                val (key, tier) = targets[i]
+                val sp = android.widget.Spinner(this@CrysPage)
+                sp.adapter = android.widget.ArrayAdapter(this@CrysPage, android.R.layout.simple_spinner_dropdown_item, labels)
+                val chosen = CrysStore.EFFECTS.indexOfFirst { it.first == key }
+                sp.setSelection(chosen + 1)
+                sp.background = Look.rounded(this@CrysPage, p.buttonFill, 12, p.buttonStroke)
+                sp.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = dp(10) }
+                sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                        (v as? android.widget.TextView)?.setTextColor(p.text)
+                        val k = if (pos == 0) "" else CrysStore.EFFECTS[pos - 1].first
+                        if (k != key) {
+                            CrysStore.setRerollTarget(this@CrysPage, i, k, tier)
+                            rebuild()
+                        }
+                    }
+                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                }
+                addView(sp)
+                val e = CrysStore.EFFECTS.getOrNull(chosen) ?: continue
+                val (s9, s10) = e.third
+                if (s9.isEmpty()) {
+                    para("Only $s10", p.muted, 13f)
+                    continue
+                }
+                val g = RadioGroup(this@CrysPage).apply { orientation = RadioGroup.HORIZONTAL }
+                for ((label, t) in listOf("$s9 or $s10" to 9, "$s10 only" to 10)) {
+                    g.addView(RadioButton(this@CrysPage).apply {
+                        text = label
+                        id = View.generateViewId()
+                        Look.tint(p, this)
+                        isChecked = tier == t
+                        setOnClickListener { CrysStore.setRerollTarget(this@CrysPage, i, key, t) }
+                    })
+                }
+                addView(g)
+            }
+        }
+        card("3. Run") {
+            para("Open the game on the crys's Boost Effect Roll screen, then press Start Crys Reroller on the panel. " +
+                "Each Auto Roll is up to 500 rolls (250,000 coins); it keeps going until every target is hit, or you Stop.", p.muted, 13f)
+            action("Open the game", accent = true) {
+                ToolService.instance?.crys?.showOverlay()
+                openGame()
+            }
+        }
+        logsCard()
     }
 
     /**

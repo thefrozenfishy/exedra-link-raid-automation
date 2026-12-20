@@ -284,6 +284,40 @@ fn run_inner(env: JNIEnv, bridge: JObject, options: &str, existing: &str) -> Val
     let msg = format!("layout {}x{} safe {inset}", first.width, first.height);
     shell.log(LogLevel::Debug, &msg);
 
+    // the crys reroller: same overlay, same bridge; targets in the options
+    if opts.get("tool").and_then(Value::as_str) == Some("reroll") {
+        let targets: Vec<crys_kernel::reroll::Target> = opts
+            .get("targets")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|t| {
+                        let effect = crys_kernel::reroll::Effect::from_key(t.get("effect")?.as_str()?)?;
+                        let min_tier = t.get("min_tier").and_then(Value::as_u64).unwrap_or(10).clamp(9, 10) as u8;
+                        Some(crys_kernel::reroll::Target { effect, min_tier })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if targets.is_empty() {
+            return json!({"ok": false, "error": "No reroll targets set"});
+        }
+        let ro = crys_kernel::reroll::RerollOptions {
+            targets,
+            sleep_multiplier: opts.get("sleep").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+            debug: false,
+        };
+        let mut r = match crys_kernel::reroll::Reroller::new(&mut shell, ro) {
+            Ok(r) => r,
+            Err(e) => return json!({"ok": false, "error": format!("{e:?}")}),
+        };
+        return match r.run() {
+            Ok(()) => json!({"ok": true, "stopped": false, "kioku": 0}),
+            Err(PlatformError::Stopped) => json!({"ok": true, "stopped": true, "kioku": 0}),
+            Err(PlatformError::NoGame(m)) | Err(PlatformError::Other(m)) => json!({"ok": false, "error": m}),
+        };
+    }
+
     let names = match (shell.http_get(crys::STYLE_URL), shell.http_get(crys::ABILITY_URL)) {
         (Some(s), Some(a)) => CrysNames::from_master_lists(&s, &a).unwrap_or_else(|_| CrysNames::bundled()),
         _ => CrysNames::bundled(),

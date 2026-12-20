@@ -7,8 +7,9 @@ Tower floor and retry Score Attack stages. Works on Windows and on Android phone
 It also has the **crys reader** (formerly its own tool, exedra-crys-reader): it reads the
 crystalis, levels and ascension of every kioku into a file for
 [TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys). Switch
-between the two under **Other tool** at the bottom of the app's menu (Windows) or page
-(Android); the app opens in the one you used last. See [Crys reader](#crys-reader).
+tools under **Other tool** at the bottom of the app's menu (Windows) or with the tabs along the
+bottom of the app (Android: Link Raid, Crys Reader, Reroller); the app opens in the one you used
+last. The [crys reroller](#crys-reroller) is in there too. See [Crys reader](#crys-reader).
 
 Download from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases):
 `link_raid_automation-v<N>.exe` for Windows, `link_raid_automation-v<N>.apk` for Android.
@@ -87,7 +88,7 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
 * **Read all crys when out of QP** (Windows): runs the [crys reader](#crys-reader) (built in)
   before swapping. Send the result to the
   [Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys) from the
-  crys reader. On a phone, switch the app to the crys reader (Other tool).
+  crys reader. On a phone, switch the app to the crys reader (Crys Reader tab).
 
 ### Other
 
@@ -136,7 +137,7 @@ Before you start (both):
 
 ### Android
 
-1. In the app, pick **Crys Reader** under Other tool at the bottom of the page (the
+1. In the app, pick the **Crys Reader** tab at the bottom (the
    accessibility service from "1. Setup" is the same one the link raid bot uses).
 2. Pick the output (a new file or continue one), whether to read crys or only levels, and the
    speed (Slow if animations get cut off on your phone).
@@ -146,6 +147,25 @@ Before you start (both):
 4. When it's done, **Open app** on the panel, then **Send to Toolbox** under the file. **Share** /
    **Save to Downloads** give you the file itself, **Remove kioku…** drops some to read again,
    **Delete file…** removes the whole file.
+
+## Crys reroller
+
+Rolls a crystalis's three boost effects with the game's **Auto Roll** until the effects you
+pick are perm-locked. Windows: the **Reroll crys** tab next to **Read crys** on the crys
+reader's panel. Android: the **Reroller** tab at the bottom of the app, then the panel over the
+game.
+
+- Pick up to three targets: an effect and either value of the game's top rarity S (e.g. crit
+  rate 4.5% or 5%) or only the top value (5%). SPD's S is only +4.
+- Open the crys's **Boost Effect Roll** in the game and press **Start Crys Reroller**.
+- Each round it opens Auto Roll, ticks rarity S and the effects still missing with the rarest
+  first (crit rate and crit DMG, then break effect, then SPD, then the rest), sets 500 rolls and
+  rolls. When it stops, it perm-locks a slot only if it fits your target (a 4.5% crit rate
+  when you asked for 5% is rolled again) and nothing rarer is still missing: an SPD +4 that
+  turns up while it hunts crit rate is rolled over, so the slot and the lock items go to the
+  crit hunt first. Then the next round, until every target is in (the last one needs no lock).
+- Every Auto Roll is up to 500 rolls, 250,000 coins and 100,000 paint drops; it starts the next
+  500 by itself. Stop it any time (Stop on the panel, or **Ctrl+Shift+Q** on Windows).
 
 ## Bug notes
 

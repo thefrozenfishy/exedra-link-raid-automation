@@ -26,19 +26,22 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import io.github.thefrozenfishy.linkraid.crys.CrysPage
+import io.github.thefrozenfishy.linkraid.crys.CrysStore
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The app, in one of two modes (tabs at the top, remembered: [ToolService.mode]):
+ * The app, with a tool per tab in the bottom nav bar (remembered: [ToolService.mode], and for
+ * the crys tools [CrysStore.tool]):
  * - link raid: setup checklist, every setting (the same pages as the PC app, drawn from the
  *   kernel's form via [Native.form]; saved straight into the same ini file), friends / hates,
  *   Start, logs. Start runs the bot and opens the game; a bubble over the game shows it is running.
- * - crys reader: its own page ([CrysPage]); it is started from its panel over the game.
+ * - crys reader and crys reroller: [CrysPage]; started from their panel over the game.
  */
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
+    private lateinit var nav: LinearLayout
     private lateinit var p: Palette
     private val form by lazy { JSONObject(Native.form()) }
     private var page = 0
@@ -57,7 +60,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(20), dp(16), dp(32))
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        // the page scrolls; the tool tabs stay at the bottom (like a phone app's nav bar)
+        nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(ScrollView(this@MainActivity).apply { addView(root) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(nav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        })
         fetchCommunityCount()
         fetchLatestVersion()
     }
@@ -163,35 +172,51 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ the page
 
-    /**
-     * The app's other tool, below a line under a small "OTHER TOOL" heading, at the end of the
-     * page: switches the page (and the overlay over the game) to it. Remembered.
-     */
-    private fun otherTool(current: ToolService.Mode) {
-        val (name, what, m) = if (current == ToolService.Mode.RAID) {
-            Triple("Crys Reader", "Reads every kioku's crystalis, levels and ascension for the Toolbox.", ToolService.Mode.CRYS)
-        } else {
-            Triple("Link Raid", "Plays link raid and farms crys for you.", ToolService.Mode.RAID)
+    /** The three tools, as a phone app's bottom nav bar: Link Raid, Crys Reader, Reroller. */
+    private enum class Tab(val label: String, val icon: String) { RAID("Link Raid", "⚔"), READ("Crys Reader", "◆"), REROLL("Reroller", "↻") }
+
+    private fun currentTab(): Tab = when {
+        ToolService.mode(this) == ToolService.Mode.RAID -> Tab.RAID
+        CrysStore.rerolling(this) -> Tab.REROLL
+        else -> Tab.READ
+    }
+
+    private fun buildNav() {
+        nav.removeAllViews()
+        nav.setBackgroundColor(p.panel)
+        nav.setPadding(0, dp(6), 0, dp(8))
+        val current = currentTab()
+        for (t in Tab.values()) {
+            val on = t == current
+            val colour = if (on) p.accent else p.muted
+            nav.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                addView(Look.text(this@MainActivity, p, t.icon, 20f, colour, bold = on).apply { gravity = android.view.Gravity.CENTER })
+                addView(Look.text(this@MainActivity, p, t.label, 12f, colour, bold = on).apply { gravity = android.view.Gravity.CENTER })
+                setOnClickListener {
+                    if (t == currentTab()) return@setOnClickListener
+                    if (ToolService.instance?.running == true) {
+                        Toast.makeText(this@MainActivity, "Stop the running tool first", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    when (t) {
+                        Tab.RAID -> ToolService.setMode(this@MainActivity, ToolService.Mode.RAID)
+                        Tab.READ -> {
+                            CrysStore.setTool(this@MainActivity, "read")
+                            ToolService.setMode(this@MainActivity, ToolService.Mode.CRYS)
+                        }
+                        Tab.REROLL -> {
+                            CrysStore.setTool(this@MainActivity, "reroll")
+                            ToolService.setMode(this@MainActivity, ToolService.Mode.CRYS)
+                        }
+                    }
+                    build()
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        root.addView(View(this).apply {
-            setBackgroundColor(p.borderStrong)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                topMargin = dp(20)
-                bottomMargin = dp(10)
-            }
-        })
-        root.addView(Look.text(this, p, "OTHER TOOL", 11f, p.muted, bold = true).apply { letterSpacing = 0.1f })
-        root.addView(Look.button(this, p, "$name  ›", accent = false) {
-            if (ToolService.instance?.running == true) {
-                Toast.makeText(this, "Stop the running tool first", Toast.LENGTH_SHORT).show()
-                return@button
-            }
-            ToolService.setMode(this, m)
-            build()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
-        })
-        root.addView(Look.text(this, p, what, 13f, p.muted).apply { setPadding(0, dp(4), 0, 0) })
     }
 
     private fun build() {
@@ -201,8 +226,13 @@ class MainActivity : Activity() {
         startButton = null
         communityView = null
         root.removeAllViews()
+        buildNav()
         val mode = ToolService.mode(this)
-        val title = if (mode == ToolService.Mode.CRYS) "Crys Reader" else getString(R.string.app_name)
+        val title = when (currentTab()) {
+            Tab.RAID -> "Link Raid"
+            Tab.READ -> "Crys Reader"
+            Tab.REROLL -> "Crys Reroller"
+        }
         root.addView(Look.text(this, p, title, 26f, p.accent, bold = true))
         screenWarning()
         bannerSlot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -210,7 +240,6 @@ class MainActivity : Activity() {
         showUpdateBanner()
         if (mode == ToolService.Mode.CRYS) {
             CrysPage(this, root, p) { build() }.build()
-            otherTool(mode)
             return
         }
         root.addView(Look.text(this, p, "Plays link raid and farms crys for you, like the PC version.", 14f, p.muted)
@@ -264,7 +293,6 @@ class MainActivity : Activity() {
             para("Gold drops, EX drops and daily rewards (when turned on) are saved in Pictures/LinkRaid.", p.muted, 13f)
             action("Share the settings file") { Store.share(this@MainActivity, Store.settingsFile(this@MainActivity)) }
         }
-        otherTool(mode)
     }
 
     private fun refreshProblems() {

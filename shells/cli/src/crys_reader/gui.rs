@@ -12,6 +12,7 @@
 use super::{Args, Hooks, Outcome};
 use crys_kernel::crys;
 use crys_kernel::platform::LogLevel;
+use crys_kernel::reroll::{Effect, Target, EFFECTS};
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, RichText, Sense, Stroke, Vec2, ViewportCommand,
 };
@@ -138,6 +139,10 @@ struct Saved {
     pos: Option<(f32, f32)>,
     skip_crys: bool,
     speed: f32,
+    /// the Reroll tab is open (else Read)
+    reroll: bool,
+    /// reroll targets: effect, min tier (9 = S, 10 = top value only)
+    targets: Vec<(Option<Effect>, u8)>,
 }
 
 const SETTINGS: &str = "crys_reader_settings.json";
@@ -145,15 +150,41 @@ const SETTINGS: &str = "crys_reader_settings.json";
 fn load_saved() -> Saved {
     let v: serde_json::Value = std::fs::read_to_string(SETTINGS).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let f = |k: &str| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32);
+    let mut targets: Vec<(Option<Effect>, u8)> = v
+        .get("reroll_targets")
+        .and_then(|t| t.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|t| {
+                    let e = t.get("effect").and_then(|x| x.as_str()).and_then(Effect::from_key);
+                    let tier = t.get("min_tier").and_then(|x| x.as_u64()).unwrap_or(10).clamp(9, 10) as u8;
+                    (e, tier)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    targets.resize(3, (None, 10));
     Saved {
         pos: f("x").zip(f("y")),
         skip_crys: v.get("skip_crys").and_then(|x| x.as_bool()).unwrap_or(false),
         speed: f("speed").unwrap_or(1.0),
+        reroll: v.get("tool").and_then(|x| x.as_str()) == Some("reroll"),
+        targets,
     }
 }
 
 fn store_saved(s: &Saved) {
-    let mut v = serde_json::json!({"skip_crys": s.skip_crys, "speed": s.speed});
+    let targets: Vec<serde_json::Value> = s
+        .targets
+        .iter()
+        .map(|(e, t)| serde_json::json!({"effect": e.map(|e| e.key()), "min_tier": t}))
+        .collect();
+    let mut v = serde_json::json!({
+        "skip_crys": s.skip_crys,
+        "speed": s.speed,
+        "tool": if s.reroll { "reroll" } else { "read" },
+        "reroll_targets": targets,
+    });
     if let Some((x, y)) = s.pos {
         v["x"] = x.into();
         v["y"] = y.into();
@@ -346,7 +377,8 @@ impl App {
         ui.horizontal(|ui| {
             // the title is the drag handle
             let t = ui.add(
-                egui::Label::new(RichText::new("Crys Reader").color(ACCENT).strong().size(18.0)).sense(Sense::click_and_drag()),
+                egui::Label::new(RichText::new(if self.saved.reroll { "Crys Reroller" } else { "Crys Reader" }).color(ACCENT).strong().size(18.0))
+                    .sense(Sense::click_and_drag()),
             );
             if t.drag_started() {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
@@ -367,7 +399,131 @@ impl App {
         }
     }
 
+    /// "Read" / "Reroll" tabs, then that tool's settings.
     fn setup_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for (label, reroll) in [("Read crys", false), ("Reroll crys", true)] {
+                if ui.selectable_label(self.saved.reroll == reroll, label).clicked() && self.saved.reroll != reroll {
+                    self.saved.reroll = reroll;
+                    store_saved(&self.saved);
+                    self.size = Vec2::ZERO;
+                }
+            }
+        });
+        ui.add_space(2.0);
+        if self.saved.reroll {
+            self.reroll_setup_ui(ui);
+        } else {
+            self.read_setup_ui(ui);
+        }
+        if crate::gui::other_tool(ui, "Link Raid", "Plays link raid and farms crys for you") {
+            self.switch = true;
+        }
+    }
+
+    fn reroll_setup_ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        ui.label(
+            RichText::new(
+                "Open the crys's Boost Effect Roll in the game, then Start. It auto rolls for S boost effects and perm-locks \
+                 each target it gets, rarest first (crit, then break effect, SPD, the others).",
+            )
+            .color(MUTED)
+            .size(12.5),
+        );
+        section(ui, "Targets");
+        let mut changed = false;
+        for i in 0..3 {
+            let (mut effect, mut tier) = self.saved.targets[i];
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt(("reroll_target", i))
+                    .width(150.0)
+                    .selected_text(effect.map(|e| e.label()).unwrap_or("—"))
+                    .show_ui(ui, |ui| {
+                        changed |= ui.selectable_value(&mut effect, None, "—").clicked();
+                        for e in EFFECTS {
+                            changed |= ui.selectable_value(&mut effect, Some(e), e.label()).clicked();
+                        }
+                    });
+                if let Some(e) = effect {
+                    let top = value_of(e, 10);
+                    let s_any = format!("{} or {}", value_of(e, 9).unwrap_or_default(), top.clone().unwrap_or_default());
+                    // SPD has no tier 9: S is only +4
+                    if e.describe(9).is_some() {
+                        changed |= ui.selectable_value(&mut tier, 9, s_any).clicked();
+                        changed |= ui.selectable_value(&mut tier, 10, top.unwrap_or_default()).clicked();
+                    } else {
+                        tier = 10;
+                        ui.label(top.unwrap_or_default());
+                    }
+                }
+            });
+            self.saved.targets[i] = (effect, tier);
+        }
+        if changed {
+            store_saved(&self.saved);
+        }
+        let targets = self.reroll_targets();
+        ui.add_space(6.0);
+        ui.vertical_centered_justified(|ui| {
+            if ui.add_enabled(!targets.is_empty(), egui::Button::new(RichText::new("Start Crys Reroller").color(BG).strong()).fill(ACCENT)).clicked() {
+                self.start_reroll(&ctx, targets);
+            }
+        });
+        ui.label(
+            RichText::new("Every Auto Roll is up to 500 rolls (250,000 coins); it keeps going until every target is hit. Ctrl+Shift+Q stops.")
+                .color(MUTED)
+                .size(11.5),
+        );
+    }
+
+    /// The targets picked, one per effect.
+    fn reroll_targets(&self) -> Vec<Target> {
+        let mut out: Vec<Target> = vec![];
+        for (e, t) in &self.saved.targets {
+            if let Some(e) = e {
+                if !out.iter().any(|x| x.effect == *e) {
+                    out.push(Target { effect: *e, min_tier: if e.describe(9).is_some() { *t } else { 10 } });
+                }
+            }
+        }
+        out
+    }
+
+    fn start_reroll(&mut self, ctx: &egui::Context, targets: Vec<Target>) {
+        let mut a = self.args.clone();
+        a.sleep = self.saved.speed;
+        let stop = Arc::new(AtomicBool::new(false));
+        *self.shared.stop.lock().unwrap() = stop.clone();
+        self.shared.pause.store(false, Ordering::Relaxed);
+        self.shared.kioku.store(0, Ordering::Relaxed);
+        *self.shared.status.lock().unwrap() = "Rerolling...".into();
+        *self.shared.run.lock().unwrap() = Run::Running;
+        self.file = None;
+        self.error_shown = false;
+        super::watch_hotkey(&stop);
+        let shared = self.shared.clone();
+        let pause = shared.pause.clone();
+        std::thread::Builder::new()
+            .name("crys-reroller".into())
+            .stack_size(64 << 20)
+            .spawn(move || {
+                let hooks: Arc<dyn Hooks> = shared.clone();
+                let r = super::reroll(&a, targets, stop.clone(), pause, Some(hooks));
+                stop.store(true, Ordering::Relaxed);
+                shared.input(false);
+                *shared.run.lock().unwrap() = match r {
+                    Ok(Outcome::Done(_)) => Run::Done { ok: true, msg: "All targets hit!".into() },
+                    Ok(Outcome::Stopped(_)) => Run::Done { ok: true, msg: "Stopped.".into() },
+                    Err(e) => Run::Done { ok: false, msg: e },
+                };
+                shared.ctx.request_repaint();
+            })
+            .ok();
+        self.set_bubble(ctx, true);
+    }
+
+    fn read_setup_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.label(RichText::new("Open any kioku's Crystalis tab in the game (crys sorted gold first, filters off for all kioku), then Start.").color(MUTED).size(12.5));
         ui.add_space(2.0);
@@ -411,9 +567,6 @@ impl App {
             }
         });
         ui.label(RichText::new("Ctrl+Shift+Q stops a run too. Progress is saved after every kioku.").color(MUTED).size(11.5));
-        if crate::gui::other_tool(ui, "Link Raid", "Plays link raid and farms crys for you") {
-            self.switch = true;
-        }
     }
 
     /// "Remove kioku…": drop some kioku from the file so continuing it reads them again.
@@ -490,7 +643,8 @@ impl App {
             if !paused {
                 ui.add(egui::Spinner::new().size(16.0).color(ACCENT));
             }
-            ui.label(RichText::new(format!("{} kioku read", self.shared.kioku.load(Ordering::Relaxed))).color(ACCENT).strong());
+            let what = if self.saved.reroll { "Rerolling".to_string() } else { format!("{} kioku read", self.shared.kioku.load(Ordering::Relaxed)) };
+            ui.label(RichText::new(what).color(ACCENT).strong());
         });
         let status = if paused { "Paused".to_string() } else { self.shared.status.lock().unwrap().clone() };
         ui.label(RichText::new(status).size(12.5));
@@ -512,7 +666,7 @@ impl App {
 
     fn done_ui(&mut self, ui: &mut egui::Ui, ok: bool, msg: &str) {
         ui.label(RichText::new(msg).color(if ok { SUCCESS } else { DANGER }));
-        if ok {
+        if ok && self.file.is_some() {
             ui.label(RichText::new("Send to Toolbox opens the Toolbox with this reading; it shows what changed before saving anything.").color(MUTED).size(12.0));
         }
         ui.horizontal(|ui| {
@@ -678,3 +832,13 @@ pub fn viewport() -> egui::ViewportBuilder {
         .with_position(saved.pos.unwrap_or((40.0, 40.0)))
 }
 
+
+/// An effect's value at a tier, short: "5%", "+4", "+420".
+fn value_of(e: Effect, tier: u8) -> Option<String> {
+    let t = e.tiers().find(|t| t.1 == tier)?;
+    let v = if t.2.fract() == 0.0 { format!("{}", t.2 as i64) } else { format!("{}", t.2) };
+    Some(match e {
+        Effect::MaxHp | Effect::Atk | Effect::Def | Effect::Spd => format!("+{v}"),
+        _ => format!("{v}%"),
+    })
+}

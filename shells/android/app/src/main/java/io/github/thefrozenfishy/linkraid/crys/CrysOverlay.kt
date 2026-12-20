@@ -455,7 +455,7 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
     }
 
     private fun refreshCount() {
-        count.text = "$kioku kioku read"
+        count.text = if (CrysStore.rerolling(this)) "Rerolling" else "$kioku kioku read"
         count.visibility = if (state == State.IDLE) View.GONE else View.VISIBLE
         val running = state == State.RUNNING && !paused
         spinner.visibility = if (running) View.VISIBLE else View.GONE
@@ -465,7 +465,7 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
             State.DONE -> "✓"
             State.IDLE -> "▶"
         }
-        bubbleCount.text = if (state == State.IDLE) "" else "$kioku"
+        bubbleCount.text = if (state == State.IDLE || CrysStore.rerolling(this)) "" else "$kioku"
         bubbleCount.visibility = if (state == State.IDLE) View.GONE else View.VISIBLE
     }
 
@@ -473,8 +473,9 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
         state = s
         when (s) {
             State.IDLE -> {
-                status.text = text ?: "Open a kioku's Crystalis tab, then Start"
-                primary.text = "Start Crys Reader"
+                val reroll = CrysStore.rerolling(this)
+                status.text = text ?: if (reroll) "Open a crys's Boost Effect Roll, then Start" else "Open a kioku's Crystalis tab, then Start"
+                primary.text = if (reroll) "Start Crys Reroller" else "Start Crys Reader"
                 stop.visibility = View.GONE
                 openApp.visibility = View.VISIBLE
             }
@@ -509,6 +510,10 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
 
     private fun startRun() {
         if (worker != null) return
+        if (CrysStore.rerolling(this)) {
+            startReroll()
+            return
+        }
         val continueName = CrysStore.output(this)
         val file = if (continueName.isNotEmpty() && File(CrysStore.dir(this), continueName).exists()) {
             File(CrysStore.dir(this), continueName)
@@ -564,5 +569,61 @@ class CrysOverlay(private val service: ToolService) : ContextWrapper(service) {
                 setState(State.DONE, text)
             }
         }, "crys-reader", 64L shl 20).apply { start() }
+    }
+
+    /** The crys reroller: same panel, bridge and native run, with "tool": "reroll". */
+    private fun startReroll() {
+        val targets = org.json.JSONArray()
+        for ((effect, tier) in CrysStore.rerollTargets(this)) {
+            if (effect.isNotEmpty()) targets.put(JSONObject().put("effect", effect).put("min_tier", tier))
+        }
+        if (targets.length() == 0) {
+            setState(State.IDLE, "Pick the targets in the app first (Reroll crys)")
+            return
+        }
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "apk"
+        } catch (e: Exception) {
+            "apk"
+        }
+        val options = JSONObject()
+            .put("tool", "reroll")
+            .put("targets", targets)
+            .put("sleep", CrysStore.speed(this).toDouble())
+            .put("version", "apk-$version")
+            .toString()
+        paused = false
+        RunLog.start(this, "Crys Reroller apk-$version")
+        RunLog.line("I", "options $options")
+        setState(State.RUNNING, "Rerolling...")
+        setMinimised(true)
+        val scratch = File(CrysStore.dir(this), "reroll.tmp")
+        val bridge = CrysBridge(
+            service,
+            ::passThrough,
+            scratch,
+            onInfo = { msg -> main.post { if (state == State.RUNNING && !paused) status.text = msg } },
+            onProgress = { },
+        )
+        worker = Thread(null, {
+            val result = try {
+                JSONObject(CrysNative.run(bridge, options, ""))
+            } catch (e: Throwable) {
+                RunLog.line("E", "run failed: ${Log.getStackTraceString(e)}")
+                JSONObject().put("ok", false).put("error", e.toString())
+            }
+            RunLog.line("I", "result $result")
+            RunLog.close()
+            bridge.close()
+            main.post {
+                worker = null
+                val text = when {
+                    !result.optBoolean("ok") -> "Stopped: ${result.optString("error")}"
+                    result.optBoolean("stopped") -> "Stopped."
+                    else -> "All targets hit!"
+                }
+                setState(State.DONE, text)
+            }
+        }, "crys-reroller", 64L shl 20).apply { start() }
     }
 }

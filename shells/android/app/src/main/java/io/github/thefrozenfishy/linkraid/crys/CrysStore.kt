@@ -112,6 +112,45 @@ object CrysStore {
     fun skipCrys(ctx: Context): Boolean = prefs(ctx).getBoolean("skip_crys", false)
     fun setSkipCrys(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("skip_crys", v).apply()
 
+    /** The tab the crys page and panel are on: "read" (the crys reader) or "reroll". */
+    fun tool(ctx: Context): String = prefs(ctx).getString("tool", "read") ?: "read"
+    fun setTool(ctx: Context, v: String) = prefs(ctx).edit().putString("tool", v).apply()
+    fun rerolling(ctx: Context): Boolean = tool(ctx) == "reroll"
+
+    /**
+     * Reroll targets, 3 slots: effect key ("" = none) and min tier (9 = either S value, 10 = the
+     * top value only). Keys and values as in the kernel's crys_kernel::reroll.
+     */
+    fun rerollTargets(ctx: Context): List<Pair<String, Int>> {
+        val a = try { org.json.JSONArray(prefs(ctx).getString("reroll_targets", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+        return List(3) { i ->
+            val o = a.optJSONObject(i)
+            (o?.optString("effect", "") ?: "") to (o?.optInt("min_tier", 10) ?: 10)
+        }
+    }
+
+    fun setRerollTarget(ctx: Context, i: Int, effect: String, minTier: Int) {
+        val t = rerollTargets(ctx).toMutableList()
+        t[i] = effect to minTier
+        val a = org.json.JSONArray()
+        for ((e, m) in t) a.put(JSONObject().put("effect", e).put("min_tier", m))
+        prefs(ctx).edit().putString("reroll_targets", a.toString()).apply()
+    }
+
+    /** The boost effects the reroller can roll for: key, label, S values (tier 9, tier 10). */
+    val EFFECTS = listOf(
+        Triple("crit_rate", "Critical Rate", "4.5%" to "5%"),
+        Triple("crit_dmg", "Critical DMG", "8.1%" to "10%"),
+        Triple("break_effect", "Break Effect", "6.6%" to "12%"),
+        Triple("spd", "SPD", "" to "+4"),
+        Triple("max_hp", "Max HP", "+377" to "+420"),
+        Triple("debuff_res", "Debuff RES", "4.5%" to "8%"),
+        Triple("debuff_hit", "Debuff Hit Rate", "4.5%" to "8%"),
+        Triple("atk", "ATK", "+30" to "+60"),
+        Triple("def", "DEF", "+23" to "+45"),
+        Triple("hp_recovery", "HP Recovery Amount", "4.5%" to "8%"),
+    )
+
     /** Wait multiplier: 1 normal, 1.5 slow, 2 very slow. */
     fun speed(ctx: Context): Float = prefs(ctx).getFloat("speed", 1f)
     fun setSpeed(ctx: Context, v: Float) = prefs(ctx).edit().putFloat("speed", v).apply()

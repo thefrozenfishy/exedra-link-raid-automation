@@ -1,0 +1,129 @@
+# Crys reroller regions, measured 2026-12-20 on PC 1024x576 captures of the Boost Effect screens.
+# Anchors checked on 2400x1080 phone shots (2026-12-20): the title left-anchored, the Auto Roll
+# right column right-anchored, everything else (conditions list included) centred. On the phone
+# the middle rows sit ~14 ref px lower and the bottom buttons ~22-28 lower (no key-hint bar).
+
+# ---- Boost Effect Roll (the crys's three slots)
+[title_box]
+# "Boost Effect Roll" / "Boost Effect Auto Roll"
+rect = [0.015, 0.02, 0.26, 0.085]
+ax = 0.0
+
+[slot_0]
+rect = [0.235, 0.271, 0.475, 0.341]
+mobile_dy = 14
+
+[slot_1]
+rect = [0.235, 0.356, 0.475, 0.426]
+mobile_dy = 14
+
+[slot_2]
+rect = [0.235, 0.441, 0.475, 0.511]
+mobile_dy = 14
+
+# what the next roll leaves in each slot: "???" when open, the slot's own value when perm-locked
+# (under a "Permalocked" badge; 2026-12-20 shot)
+[next_slot_0]
+rect = [0.5, 0.281, 0.74, 0.341]
+mobile_dy = 14
+
+[next_slot_1]
+rect = [0.5, 0.366, 0.74, 0.426]
+mobile_dy = 14
+
+[next_slot_2]
+rect = [0.5, 0.451, 0.74, 0.511]
+mobile_dy = 14
+
+[perm_0]
+point = [0.851, 0.306]
+mobile_dy = 14
+
+[perm_1]
+point = [0.851, 0.391]
+mobile_dy = 14
+
+[perm_2]
+point = [0.851, 0.476]
+mobile_dy = 14
+
+[auto_roll_button]
+point = [0.748, 0.885]
+mobile_dy = 26
+
+# ---- Boost Effect Auto Roll (conditions; forgotten every time it opens)
+[rarity_s]
+# the S checkbox, list scrolled to the top
+point = [0.066, 0.451]
+ax = 0.5
+
+[conditions_left]
+# the conditions list's left column, read as lines to find the effects wherever the scroll left
+# them (both columns at once merge into one line); x0 is just left of the checkboxes
+rect = [0.035, 0.2, 0.245, 0.92]
+ax = 0.5
+
+[conditions_right]
+rect = [0.255, 0.2, 0.47, 0.92]
+ax = 0.5
+
+[tick_left]
+# the left column's checkboxes (x; y comes from the label found)
+point = [0.066, 0.5]
+ax = 0.5
+
+[tick_right]
+point = [0.28, 0.5]
+ax = 0.5
+
+[conditions_scroll]
+point = [0.25, 0.65]
+ax = 0.5
+
+[auto_max]
+# ">|": as many rolls as allowed (500)
+point = [0.933, 0.578]
+ax = 1.0
+
+[auto_count]
+# "500 / 500"
+rect = [0.66, 0.545, 0.8, 0.61]
+ax = 1.0
+
+[auto_go]
+point = [0.86, 0.889]
+ax = 1.0
+mobile_dy = 26
+
+# ---- Drawing (auto rolling) and Roll Results
+[result_line]
+# "Auto Roll: 426 / 500" / "Obtained specified boost effect!"
+rect = [0.3, 0.77, 0.7, 0.84]
+mobile_dy = 22
+
+[result_slot_0]
+rect = [0.25, 0.453, 0.75, 0.523]
+mobile_dy = 14
+
+[result_slot_1]
+rect = [0.25, 0.54, 0.75, 0.61]
+mobile_dy = 14
+
+[result_slot_2]
+rect = [0.25, 0.625, 0.75, 0.695]
+mobile_dy = 14
+
+[results_back]
+# Roll Results' Back after a match (alone, centred)
+point = [0.5, 0.889]
+mobile_dy = 22
+
+[results_left_button]
+# when the rolls ran out without a match: "Back" left, "Auto Roll Again" right; buttons 400 ref
+# px wide, centres 222 either side of the middle (2400x1080 phone and 2732x2048 shots agree)
+rect = [0.28, 0.86, 0.49, 0.94]
+mobile_dy = 22
+
+[results_right_button]
+rect = [0.51, 0.86, 0.72, 0.94]
+mobile_dy = 22
