@@ -168,3 +168,20 @@ fn bad_settings_are_reported() {
     s.general.host_diff = "0".into();
     assert!(s.resolve().is_err());
 }
+
+/// "Joined Battles 4 / 20" at 1366x768: the "/" reads as a weak 6, which must not make it 46.
+#[test]
+fn joined_count_digits_at_1366() {
+    let r = lra_kernel::regions::builtin();
+    let l = Layout::new(1366, 768, Platform::Pc);
+    for (path, l, want) in [
+        ("tests/assets/pc_1366x768_joined_battles.png", l, vec![4]),
+        ("tests/assets/pc_1024x576_join_9of20.png", Layout::new(1024, 576, Platform::Pc), vec![9]),
+    ] {
+        let f = load(path);
+        let img = lra_kernel::imgops::crop_v1(&f, &l, r.rect(&l, "joined_battles").unwrap());
+        let d = lra_kernel::digits::read_digits(&img);
+        let confident: Vec<u8> = d.glyphs.iter().take_while(|(g, s)| g.is_some() && *s >= 0.75).map(|(g, _)| g.unwrap()).collect();
+        assert_eq!(confident, want, "{path}: {:?}", d.glyphs);
+    }
+}

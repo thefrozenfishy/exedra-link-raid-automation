@@ -515,6 +515,50 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(v)
     }
 
+    /// "Joined Battles N / 20": the confident digits from the left, stopping at the first doubtful
+    /// one. At 1366x768 the "/" after a lone digit read as a 6 at 0.55 (the 4 at 0.91), so "4 / 20"
+    /// came out as 46, over the 18 limit, and the bot went back and forth between the two tabs
+    /// (2026-12-19 user log).
+    fn joined_count(&mut self) -> PResult<u32> {
+        let layout = self.layout;
+        let r = self.rect("joined_battles");
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        let mut v = 0u32;
+        for (g, s) in &d.glyphs {
+            match g {
+                Some(g) if *s >= JOINED_MIN_SCORE => v = v * 10 + *g as u32,
+                _ => break,
+            }
+        }
+        self.debug(format!("For joined_battles found {v} ({:?})", d.glyphs));
+        Ok(v)
+    }
+
+    /// The join / retreat button's text, thresholded at the crop's own brightest 15% (white text
+    /// on the light beige button): Windows OCR read the plain crop of "Retreat" as nothing at
+    /// 1366x768 (2026-12-19 user log), this way it reads.
+    fn join_button_bright(&mut self) -> PResult<String> {
+        let r = self.rect("join_button_box");
+        let layout = self.layout;
+        let g = imgops::to_gray(&imgops::crop_for_ocr(self.frame()?, &layout, r, 2));
+        let mut vals: Vec<u8> = g.pixels().map(|p| p.0[0]).collect();
+        if vals.is_empty() {
+            return Ok(String::new());
+        }
+        vals.sort_unstable();
+        let t = vals[(vals.len() as f32 * 0.85) as usize];
+        let mut bw = g.clone();
+        for p in bw.pixels_mut() {
+            p.0[0] = if p.0[0] > t { 0 } else { 255 };
+        }
+        let bw = imgops::pad(&bw, 10, 255);
+        let raw = self.p.ocr(&imgops::gray_to_frame(&bw), &OcrRequest::block())?;
+        let t = normalize_1_and_0(&raw.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>());
+        self.debug(format!("join_button_box (bright) > {raw:?} -> {t:?}"));
+        Ok(t)
+    }
+
     /// v1 `get_nrs_in_img(..., bright_range=(lo, hi))`: digits whose gray value is in a range.
     fn nrs_bright(&mut self, name: &str, lo: u8, hi: u8) -> PResult<u32> {
         let layout = self.layout;
@@ -829,11 +873,11 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     /// v1 `claim_battles`.
     fn claim_battles(&mut self) -> PResult<()> {
-        let current = self.nrs("joined_battles")?;
+        let current = self.joined_count()?;
         if current > 3 && current % 10 != 1 {
             self.scroll(60)?;
             for _ in 0..20 {
-                if self.text("join_button_box")?.contains("end") {
+                if self.text("join_button_box")?.contains("end") || self.join_button_bright()?.contains("end") {
                     self.click_name("join_button")?;
                     return Ok(());
                 }
@@ -853,7 +897,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if self.refresh_count == 5 {
             self.refresh_count = 0;
             self.info("Was unable to join, going to claim");
-            if self.nrs("joined_battles")? > 5 {
+            if self.joined_count()? > 5 {
                 self.debug("No joins found, changing to claims");
                 return self.click_name("joined_battles_tab");
             }
@@ -864,7 +908,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// v1 `start_join`.
     fn start_join(&mut self) -> PResult<()> {
         self.join_with_strongest_team = false;
-        let mut current = self.nrs("joined_battles")?;
+        let mut current = self.joined_count()?;
         if current % 10 == 1 {
             current /= 10;
         }
@@ -1148,6 +1192,11 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         let hub = self.text("home_quests_box")?;
         if hub.contains("ques") && hub.contains("party") {
             return Ok(HomeScreen);
+        }
+        // the joined battles screen when its button didn't read the plain way (see join_button_bright)
+        let jb = self.join_button_bright()?;
+        if jb.contains("etreat") || jb.contains("ended") {
+            return Ok(JoinedBattlesScreen);
         }
         Ok(NoAction)
     }
@@ -1549,6 +1598,9 @@ pub fn is_link_raid_screen(s: State) -> bool {
 }
 
 /// Digit confidence a full-lobby "10" needs (see `current_state`).
+/// Digit score for the joined battles count (real digits 0.88+, the "/" as 6 at 0.55).
+const JOINED_MIN_SCORE: f32 = 0.75;
+
 const FULL_LOBBY_MIN_SCORE: f32 = 0.75;
 
 pub fn state_name(s: State) -> &'static str {
