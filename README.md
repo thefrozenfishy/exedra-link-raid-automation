@@ -90,6 +90,24 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
   [Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys) from the
   crys reader. On a phone, switch the app to the crys reader (Crys Reader tab).
 
+### Daily chores
+
+Off by default. Once a day, right after the daily reset (when it clicks through the login
+rewards), it does the daily chores from the home screen, then goes back to farming:
+
+* collects the Magia Box and bulk skips the event quests (Bulk Skip, the icon right of your
+  character);
+* **Max out QP with cubes**: adds today's QP with Magical Cubes, only as many as you have, so it
+  never spends Magica Stones;
+* **Spend 50 QP on kioku EXP**: 5 skips of the Kioku upgrade quest;
+* claims every mission tab (Daily, Weekly, Challenges, Limited Time, Union, Link Raid, then Daily
+  again for "clear all daily missions"), the Monthly Missions and the gift box;
+* **Then go to**: link raid (as after any reset) or crys farming.
+
+It only runs at a reset it sees, at most once per game day, so restarting the tool doesn't buy
+the kioku EXP twice. To try it without waiting for the reset (Windows), start
+`link_raid_automation.exe --chores-now` from the home screen.
+
 ### Other
 
 * **Speed**: raise it if your PC or phone is slow and loading screens take longer than the tool waits.

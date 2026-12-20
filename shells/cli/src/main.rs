@@ -23,6 +23,8 @@
 //!   link_raid_automation recon [--phone]   go through the screens by hand: saves each screen once
 //!       per resolution with what the bot read, to recon/<w>x<h>/ (Ctrl+Shift+P: save this one too)
 //!   --regions <override.toml>   move regions without rebuilding
+//!   --chores-now   do the daily chores at the next hub instead of waiting for the reset (to test
+//!       them; the "Daily chores" settings still decide what they do)
 //!
 //! The crys reader (the old crys_reader.exe) has its own command line after `crys`:
 //!   link_raid_automation crys --help
@@ -75,6 +77,8 @@ pub struct Args {
     debug: bool,
     looped: bool,
     console: bool,
+    /// do the daily chores at the next hub, without waiting for a reset (testing them)
+    chores_now: bool,
 }
 
 const COMMANDS: [&str; 7] = ["state", "screenshot", "overlay", "check-phone", "ocr", "recon", "check-screens"];
@@ -97,6 +101,7 @@ pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
         debug: false,
         looped: false,
         console: false,
+        chores_now: false,
     };
     let mut it = args.into_iter();
     while let Some(x) = it.next() {
@@ -121,6 +126,7 @@ pub fn parse_args_from(args: Vec<String>) -> Result<Args, String> {
             "--debug" => a.debug = true,
             "--loop" => a.looped = true,
             "--console" => a.console = true,
+            "--chores-now" => a.chores_now = true,
             "-h" | "--help" => {
                 println!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
                 std::process::exit(0);
@@ -701,6 +707,9 @@ pub fn run_bot(a: &Args, c: &Controls, hooks: Option<Arc<dyn Hooks>>) -> Result<
         });
     }
     let mut bot = RaidBot::new(&mut shell, regions, settings, lists, schedule, VERSION).map_err(|e| e.to_string())?;
+    if a.chores_now {
+        bot.chores_now();
+    }
     let r = bot.run();
     drop(bot);
     stop.store(true, Ordering::Relaxed); // ends the hotkey and screenshot threads

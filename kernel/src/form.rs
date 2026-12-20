@@ -45,11 +45,12 @@ pub enum Page {
     Joining,
     Teams,
     Crys,
+    Chores,
     Other,
 }
 
 impl Page {
-    pub const ALL: [Page; 5] = [Page::LinkRaid, Page::Joining, Page::Teams, Page::Crys, Page::Other];
+    pub const ALL: [Page; 6] = [Page::LinkRaid, Page::Joining, Page::Teams, Page::Crys, Page::Chores, Page::Other];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -57,6 +58,7 @@ impl Page {
             Page::Joining => "Who to join",
             Page::Teams => "Teams per level",
             Page::Crys => "Crys farming",
+            Page::Chores => "Daily chores",
             Page::Other => "Other",
         }
     }
@@ -67,12 +69,14 @@ impl Page {
             Page::Joining => "Friends (friends.txt and your union) and community members are joined up to the max difficulty below, even outside your range.",
             Page::Teams => "Use another team than the default for some levels. Leave empty to use the default team.",
             Page::Crys => "Swaps between crys farming and link raid when QP or LP runs out, so both are farmed to the end.",
+            Page::Chores => "Once a day, right after the daily reset (when it clicks through the login rewards), it collects the Magia Box, bulk skips the event quests, claims every mission and the gift box, then goes back to farming. Only at a reset it sees, so it never runs twice a day.",
             Page::Other => "",
         }
     }
 }
 
 pub const BOSSES: &[&str] = &["Sandbox", "Wheel", "Spindle", "Horse", "AI", "Kumo", "Walpy", "Yagi", "Birdcage", "Darkness", "Dessert"];
+pub const AFTER_CHORES: &[&str] = &["Link raid", "Crys farming"];
 pub const ELEMENTS: &[&str] = &["flame", "aqua", "forest", "light", "dark", "void"];
 
 const TEAM_NOTE: &str = "Must match a team name you have. Capitalised words without numbers read best.";
@@ -112,6 +116,11 @@ pub const FIELDS: &[Field] = &[
     f(Page::Crys, "crystalis", "document_ex_drops", "Screenshot EX drops", "", Kind::Bool),
     f(Page::Crys, "crystalis", "document_gold_drops", "Screenshot gold drops", "", Kind::Bool),
     f(Page::Crys, "crystalis", "document_crys_when_out_of_qp", "Read all crys when out of QP", "Runs the crys reader (built into this app) before swapping. Send the result to the Toolbox from the crys reader.", Kind::Bool),
+    // Daily chores
+    f(Page::Chores, "chores", "daily_chores", "Do the daily chores", "At the daily reset: Magia Box, bulk skip, missions and gift box.", Kind::Bool),
+    fn_(Page::Chores, "chores", "kioku_exp_qp", "Spend 50 QP on kioku EXP", "5 skips of the Kioku upgrade quest.", Kind::Bool, "daily_chores"),
+    fn_(Page::Chores, "chores", "qp_cubes", "Max out QP with cubes", "Adds today's QP with Magical Cubes, only as many as you have: never with Magica Stones.", Kind::Bool, "daily_chores"),
+    fn_(Page::Chores, "chores", "after_chores", "Then go to", "What to farm after the chores.", Kind::Choice(AFTER_CHORES), "daily_chores"),
     // Other
     f(Page::Other, "general", "sleep_multiplier", "Speed", "Raise it if your PC or phone is slow and loading screens take longer than the tool waits.", Kind::Speed),
     f(Page::Other, "general", "continue_past_new_day", "Continue past the daily reset", "Clicks through the reset and login rewards and goes back to farming.", Kind::Bool),

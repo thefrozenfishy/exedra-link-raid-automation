@@ -506,3 +506,156 @@ point = [0.42, 0.85]
 
 [join_screen_button_gh]
 point = [0.803, 0.87]
+
+# ---- daily chores (raid/chores.rs), measured on a PC 1024x576 recording (2026-12-20). Phone
+# positions not checked yet: the top bar and the right-hand icons are anchored right (ax 1), the
+# hub's left column left (ax 0), dialogs and the Upgrade Quests cards centred.
+
+# the screen title, top left: "Missions", "Gift Box", "Upgrade Quests", "Bulk Skip", "Monthly
+# Missions" (the back arrow in front of some reads as junk)
+[chores_screen_title]
+rect = [0.015, 0.015, 0.26, 0.085]
+ax = 0.0
+
+# "Tap to continue" on result and reward screens; empty space on the Missions, Gift Box and Bulk
+# Skip screens (between the dialog buttons and the key hints)
+[chores_continue]
+point = [0.5, 0.935]
+
+# "Tap to continue" when going back to the hub: on the hub itself that's the character (chores_continue
+# would open the Shop there)
+[hub_continue]
+point = [0.5, 0.3]
+
+# the top-right "X" of dialogs (Bulk Skip, Monthly Missions, quest popups)
+[chores_close]
+point = [0.957, 0.047]
+ax = 1.0
+
+# the menu button itself (menu_button taps below it, fine on the link raid screens)
+[chores_menu]
+point = [0.95, 0.047]
+ax = 1.0
+
+# hub: the Magia Box "Claim" on the left, the Bulk Skip icon right of the character
+[hub_magia_claim]
+point = [0.1, 0.53]
+ax = 0.0
+
+[hub_bulk_skip]
+point = [0.78, 0.15]
+ax = 1.0
+
+[bulk_skip_go]
+point = [0.62, 0.88]
+mobile_dy = 22
+
+# the top bar (on the hub with the menu open, and on Upgrade Quests)
+[missions_icon]
+point = [0.838, 0.047]
+ax = 1.0
+
+[gift_icon]
+point = [0.897, 0.047]
+ax = 1.0
+
+[home_icon]
+point = [0.78, 0.047]
+ax = 1.0
+
+# Upgrade Quests: the QP "+" at the top, and the Add QP dialog
+[qp_add_upgrade]
+point = [0.902, 0.047]
+ax = 1.0
+
+[qp_add_title]
+rect = [0.42, 0.065, 0.58, 0.12]
+
+# "Add 1 / 8": today's adds
+[qp_add_count]
+rect = [0.42, 0.575, 0.565, 0.635]
+
+# the Magical Cubes owned, "296 -> 288"
+[qp_cubes_owned]
+rect = [0.455, 0.5, 0.51, 0.555]
+
+[qp_add_plus]
+point = [0.628, 0.603]
+
+[qp_add_ok]
+point = [0.62, 0.83]
+mobile_dy = 22
+
+[qp_add_cancel]
+point = [0.38, 0.83]
+mobile_dy = 22
+
+# Upgrade Quests: the Kioku card and its quest popup
+[kioku_card]
+point = [0.18, 0.5]
+
+# "Kioku Upgrade Material Quest Rank 20"
+[kioku_quest_title]
+rect = [0.3, 0.055, 0.7, 0.115]
+
+[kioku_skip]
+point = [0.36, 0.84]
+mobile_dy = 22
+
+# the skips dialog: "Select number of skips." and the number after "Skips"
+[skips_title]
+rect = [0.36, 0.2, 0.64, 0.26]
+
+[skips_count]
+rect = [0.505, 0.64, 0.555, 0.7]
+
+[skips_plus]
+point = [0.635, 0.668]
+
+[skips_ok]
+point = [0.62, 0.775]
+mobile_dy = 14
+
+# Missions: the tabs on the left, Claim All bottom right, Monthly Missions top right
+[missions_daily]
+point = [0.09, 0.17]
+ax = 0.0
+
+[missions_weekly]
+point = [0.09, 0.3]
+ax = 0.0
+
+[missions_challenges]
+point = [0.1, 0.43]
+ax = 0.0
+
+[missions_limited]
+point = [0.1, 0.56]
+ax = 0.0
+
+[missions_union]
+point = [0.08, 0.69]
+ax = 0.0
+
+[missions_link_raid]
+point = [0.09, 0.815]
+ax = 0.0
+
+[missions_claim_all]
+point = [0.87, 0.89]
+ax = 1.0
+mobile_dy = 22
+
+[missions_monthly]
+point = [0.835, 0.057]
+ax = 1.0
+
+[monthly_claim_all]
+point = [0.87, 0.89]
+ax = 1.0
+mobile_dy = 22
+
+[gift_claim_all]
+point = [0.87, 0.9]
+ax = 1.0
+mobile_dy = 22

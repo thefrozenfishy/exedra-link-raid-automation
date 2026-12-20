@@ -26,6 +26,8 @@ use crate::settings::{Resolved, Settings, EX_DIFF};
 use crate::vision::{self, Frame, Hsv, Rgb};
 use image::imageops::FilterType;
 
+mod chores;
+
 /// The screens v1 tells apart (`CurrentState`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum State {
@@ -217,6 +219,10 @@ pub struct RaidBot<'a, P: Platform> {
     /// the Link Raid home screen last seen had the Great Hunt button (Play and Backup Requests
     /// moved right): its taps use the `_gh` regions
     great_hunt: bool,
+    /// the daily chores are to be done at the next hub (see chores.rs)
+    chores_due: bool,
+    /// the game day the chores were last done in this run
+    chores_done_day: Option<i64>,
 }
 
 /// Which corner of a rect v1 clicked (`click(box[0], box[1])` / `click(box[2], box[3])`).
@@ -249,6 +255,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             boss_offset: 0.0,
             boss_changed: false,
             great_hunt: false,
+            chores_due: false,
+            chores_done_day: None,
         };
         bot.boss_offset = bot.current_boss_offset();
         Ok(bot)
@@ -1370,6 +1378,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 }
             }
             News => self.click_name("news_close")?,
+            HomeScreen if self.chores_due => self.daily_chores()?,
             HomeScreen => {
                 self.click_name("quests_button")?;
                 self.wait(0.5)?;
@@ -1391,6 +1400,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 self.click_corner("join_back_box", Corner::TopLeft)?;
             }
             DailyBonus => {
+                self.note_reset();
                 if g.document_daily_reward {
                     self.wait(6.0)?;
                     self.screenshot("daily_reward", Some("daily_reward_pic_box"))?;

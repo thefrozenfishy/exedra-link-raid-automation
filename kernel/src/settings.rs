@@ -88,6 +88,31 @@ impl Default for Crystalis {
     }
 }
 
+/// [chores]: the daily chores done once at the daily reset (see raid/chores.rs).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chores {
+    pub daily_chores: bool,
+    /// 5 skips of the top Kioku upgrade quest (50 QP)
+    pub kioku_exp_qp: bool,
+    /// add today's QP with Magical Cubes (never with Magica Stones)
+    pub qp_cubes: bool,
+    /// "Link raid" or "Crys farming"
+    pub after_chores: String,
+}
+
+impl Default for Chores {
+    fn default() -> Self {
+        Chores { daily_chores: false, kioku_exp_qp: true, qp_cubes: true, after_chores: "Link raid".into() }
+    }
+}
+
+impl Chores {
+    pub fn then_crys_farming(&self) -> bool {
+        self.after_chores.replace(' ', "").eq_ignore_ascii_case("crysfarming")
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Element {
@@ -131,6 +156,7 @@ pub struct Settings {
     /// Difficulty ("1".."20", "ex") -> team name. Empty values are ignored.
     pub team_overrides: BTreeMap<String, String>,
     pub crystalis: Crystalis,
+    pub chores: Chores,
 }
 
 #[derive(Debug, PartialEq)]
@@ -269,6 +295,10 @@ impl Settings {
                     .ok_or_else(|| SettingsError(format!("element must be one of flame, aqua, forest, light, dark, void (got '{v}')")))?
             }
             ("crystalis", "refill_qp") => self.crystalis.refill_qp = b(&v)?,
+            ("chores", "daily_chores") => self.chores.daily_chores = b(&v)?,
+            ("chores", "kioku_exp_qp") => self.chores.kioku_exp_qp = b(&v)?,
+            ("chores", "qp_cubes") => self.chores.qp_cubes = b(&v)?,
+            ("chores", "after_chores") => self.chores.after_chores = v,
             _ => {} // [crisis] (removed from the game), [tff]/[test] dev flags and unknown keys
         }
         Ok(())
@@ -363,6 +393,18 @@ pub fn complete_legacy_ini(src: &str) -> String {
                 ("team", d.crystalis.team.clone()),
                 ("element", "aqua".into()),
                 ("refill_qp", b(d.crystalis.refill_qp)),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+        ),
+        (
+            "chores",
+            vec![
+                ("daily_chores", b(d.chores.daily_chores)),
+                ("kioku_exp_qp", b(d.chores.kioku_exp_qp)),
+                ("qp_cubes", b(d.chores.qp_cubes)),
+                ("after_chores", d.chores.after_chores.clone()),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))
