@@ -223,7 +223,7 @@ class MainActivity : Activity() {
             } else {
                 para("✗ Turn on the accessibility service. It takes the screenshots and does the taps; it only acts after you press Start.", p.danger)
                 action("Open accessibility settings", accent = true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                para("Find \"Link Raid Automation\" under Installed apps / Downloaded apps and turn it on.\n\n" +
+                para("Find \"TFF\" under Installed apps / Downloaded apps and turn it on.\n\n" +
                     "If the switch is greyed out (\"Restricted setting\"): open App info below, tap ⋮ in the top-right corner, " +
                     "choose \"Allow restricted settings\", confirm, then come back and turn it on.", p.muted, 13f)
                 action("Open app info") {

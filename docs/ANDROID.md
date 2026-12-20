@@ -8,7 +8,7 @@ build artifact only on `dev`.
 ## For users
 
 1. Install `link_raid_automation.apk` (allow the browser to install apps when Android asks).
-2. Open **Link Raid Automation**, "1. Setup": turn on its accessibility service (it takes the
+2. Open **TFF** (the app's name on your phone), "1. Setup": turn on its accessibility service (it takes the
    screenshots and does the taps). Greyed out ("Restricted setting")? App info → ⋮ →
    **Allow restricted settings**, then turn it on.
 3. "2. Settings": the same pages as the PC app (Link raid, Who to join with the friends / hates

@@ -34,7 +34,7 @@ Keep the mouse off the game while it runs (it moves the mouse away itself after 
 Android 11 or newer.
 
 1. Download the APK on the phone and open it (allow the browser to install apps when asked).
-2. Open **Link Raid Automation** and follow "1. Setup": turn on its accessibility service (it
+2. Open **TFF** (the app's name on your phone) and follow "1. Setup": turn on its accessibility service (it
    takes the screenshots and does the taps). If the switch is greyed out ("Restricted setting"):
    App info → ⋮ → **Allow restricted settings**, then turn it on.
 3. Set it up under "2. Settings" (the same settings as on Windows).
