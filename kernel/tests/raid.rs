@@ -356,3 +356,14 @@ fn playable_counts_read() {
     assert_eq!(playable_counts("p1ayab1e1010"), Some((10, 10)));
     assert_eq!(playable_counts("p1ayab1e"), None);
 }
+
+/// The host level from the "Lvl. N" label, for when the number alone doesn't read.
+#[test]
+fn host_level_from_label() {
+    use lra_kernel::raid::level_after_lvl;
+    assert_eq!(level_after_lvl("lvl4"), Some(4));
+    assert_eq!(level_after_lvl("lvl20"), Some(20));
+    assert_eq!(level_after_lvl("1v1i2"), Some(12));
+    assert_eq!(level_after_lvl("lvl"), None);
+    assert_eq!(level_after_lvl("round5"), None);
+}

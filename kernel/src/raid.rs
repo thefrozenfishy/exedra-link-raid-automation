@@ -787,18 +787,29 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             let wl = Self::whitelist_for(&eligible, "ilI][");
             self.debug(format!("eligible host NRs {wl}"));
             let lvl = normalize_1_and_0(&self.text_ex("host_difficulty", false, Some(&wl))?);
-            if let Ok(mut lvl) = lvl.parse::<u8>() {
+            let mut read = lvl.parse::<u8>().ok().map(|mut lvl| {
                 if eligible.contains(&(lvl + 10)) {
                     lvl += 10;
                 }
                 if lvl >= 10 && eligible.contains(&(lvl - 10)) {
                     lvl -= 10;
                 }
-                if lvl == target {
-                    return Ok(());
+                lvl
+            });
+            if read.is_none() {
+                // a lone digit often reads as nothing (Windows OCR); with "Lvl." next to it, it
+                // reads (2026-12-20 run: host_difficulty "" twenty times, host_ex_label "Lvl. 4")
+                read = level_after_lvl(&self.text("host_ex_label")?);
+                if let Some(l) = read {
+                    self.debug(format!("host level {l} (from the Lvl. label)"));
                 }
             }
-            self.click_name("host_decrement")?;
+            match read {
+                Some(l) if l == target => return Ok(()),
+                // known: straight there (v1 only stepped down, via level 1 when below)
+                Some(l) if l < target && (1..=40).contains(&l) => self.click_name("host_increment")?,
+                _ => self.click_name("host_decrement")?,
+            }
         }
         self.wait(3.0)?;
         for _ in 0..target.saturating_sub(1) {
@@ -1483,6 +1494,15 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 /// `t.contains(word)`, also accepting a "y" in `word` read as "v" or "u": Windows OCR reads this
 /// font's small "y" that way on phones ("Partv", "partu", "Plavable"). Every check with a "y"
 /// goes through here, on PC and phone alike.
+/// The level in the host screen's "Lvl. 4" label as read (`lvl4`; "Lvl." can come out as
+/// "1v1"/"ivl"): the digits after it, with i/l -> 1 and o -> 0 among them. None if no number.
+pub fn level_after_lvl(t: &str) -> Option<u8> {
+    let t = t.to_lowercase();
+    let at = ["lvl", "1v1", "ivl", "lvi", "lv1"].iter().filter_map(|p| t.find(p).map(|i| i + p.len())).min()?;
+    let digits: String = normalize_1_and_0(&t[at..]).chars().filter(|c| c.is_ascii_digit()).collect();
+    digits.parse().ok().filter(|l| (1..=99).contains(l))
+}
+
 /// "Playable 6/6" as read (`p1ayab1e66`: the slash is dropped, i/l -> 1, o -> 0): (left, max).
 /// The max is the shortest digit tail that leaves a count no bigger than it, longest first
 /// ("010" = 0/10, "1010" = 10/10, "66" = 6/6, "56" = 5/6). None when there are no digits.
