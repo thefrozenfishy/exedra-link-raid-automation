@@ -7,8 +7,8 @@ Tower floor and retry Score Attack stages. Works on Windows and on Android phone
 It also has the **crys reader** (formerly its own tool, exedra-crys-reader): it reads the
 crystalis, levels and ascension of every kioku into a file for
 [TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys). Switch
-tools under **Other tool** at the bottom of the app's menu (Windows) or with the tabs along the
-bottom of the app (Android: Link Raid, Crys Reader, Reroller); the app opens in the one you used
+tools with the tabs along the top of the window on Windows (LR player, Read crys, Reroll crys)
+or along the bottom of the app on Android (Link Raid, Crys Reader, Reroller); the app opens in the one you used
 last. The [crys reroller](#crys-reroller) is in there too. See [Crys reader](#crys-reader).
 
 Download from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases):
@@ -116,7 +116,7 @@ Before you start (both):
 ### Windows
 
 1. Run the game in a 16:9 window and open a kioku page as above.
-2. Start the exe and pick **Crys Reader** under Other tool, below the menu (it opens there next
+2. Start the exe and pick the **Read crys** tab at the top (it opens there next
    time). A small
    panel sits on top of the game (drag it anywhere): pick the output (a new file, or continue
    one: it skips kioku already in it), whether to read crys or only levels, and the speed, then

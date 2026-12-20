@@ -451,6 +451,19 @@ impl App {
         if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
             update_banner(ui, &latest, &url);
         }
+        // the tools as tabs, as on the crys panel: this bot, then the two crys tools
+        ui.horizontal(|ui| {
+            let _ = ui.selectable_label(true, "LR player");
+            for (label, reroll, what) in [
+                ("Read crys", false, "Reads every kioku's crystalis, levels and ascension for the Toolbox"),
+                ("Reroll crys", true, "Rolls a crys's boost effects with Auto Roll until your targets are in"),
+            ] {
+                if ui.selectable_label(false, label).on_hover_text(what).clicked() {
+                    crate::crys_reader::gui::set_tool(reroll);
+                    self.switch = true;
+                }
+            }
+        });
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
@@ -466,10 +479,6 @@ impl App {
                 if ui.add(b).clicked() {
                     self.page = p;
                 }
-            }
-            // the app's other tool, set apart from this one's pages
-            if other_tool(ui, "Crys Reader", "Reads every kioku's crystalis, levels and ascension for the Toolbox") {
-                self.switch = true;
             }
         });
     }
@@ -743,24 +752,6 @@ impl App {
     }
 }
 
-/// Open a web page in the default browser.
-/// Below a line, under a small "OTHER TOOL" heading: the app's other tool as a menu entry. True
-/// when it was clicked (the app then swaps to it in the same window).
-pub fn other_tool(ui: &mut egui::Ui, name: &str, what: &str) -> bool {
-    ui.add_space(8.0);
-    ui.separator();
-    ui.add_space(2.0);
-    ui.label(RichText::new("OTHER TOOL").color(MUTED).size(10.5).strong());
-    let b = egui::Button::new(RichText::new(format!("{name}  ›")).color(TEXT).size(14.0))
-        .fill(Color32::TRANSPARENT)
-        .stroke(Stroke::new(1.0, gold(0.28)))
-        .corner_radius(CornerRadius::same(12))
-        .min_size(Vec2::new(ui.available_width(), 32.0));
-    let r = ui.add(b).on_hover_text(what);
-    ui.label(RichText::new(what).color(MUTED).size(11.0));
-    r.clicked()
-}
-
 /// "A new version is available": a gold bar under the header that opens the release page.
 pub fn update_banner(ui: &mut egui::Ui, latest: &str, url: &str) {
     let r = egui::Frame::new()
@@ -781,6 +772,7 @@ pub fn update_banner(ui: &mut egui::Ui, latest: &str, url: &str) {
     }
 }
 
+/// Open a web page in the default browser.
 fn open_link(url: &str) {
     #[cfg(windows)]
     let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();

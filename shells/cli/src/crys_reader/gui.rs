@@ -192,6 +192,13 @@ fn store_saved(s: &Saved) {
     let _ = std::fs::write(SETTINGS, v.to_string());
 }
 
+/// Open the crys panel on this tab next time (the link raid app's tabs switch to it).
+pub fn set_tool(reroll: bool) {
+    let mut s = load_saved();
+    s.reroll = reroll;
+    store_saved(&s);
+}
+
 // ------------------------------------------------------------------ the app
 
 pub struct App {
@@ -401,7 +408,11 @@ impl App {
 
     /// "Read" / "Reroll" tabs, then that tool's settings.
     fn setup_ui(&mut self, ui: &mut egui::Ui) {
+        // the tools as tabs, as on the link raid app: its bot, and the two crys tools on this panel
         ui.horizontal(|ui| {
+            if ui.selectable_label(false, "LR player").on_hover_text("Plays link raid and farms crys for you").clicked() {
+                self.switch = true;
+            }
             for (label, reroll) in [("Read crys", false), ("Reroll crys", true)] {
                 if ui.selectable_label(self.saved.reroll == reroll, label).clicked() && self.saved.reroll != reroll {
                     self.saved.reroll = reroll;
@@ -415,9 +426,6 @@ impl App {
             self.reroll_setup_ui(ui);
         } else {
             self.read_setup_ui(ui);
-        }
-        if crate::gui::other_tool(ui, "Link Raid", "Plays link raid and farms crys for you") {
-            self.switch = true;
         }
     }
 

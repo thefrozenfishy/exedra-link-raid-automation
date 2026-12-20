@@ -1,7 +1,7 @@
-//! The app window: the link raid bot's settings app or the crys reader's overlay, whichever was
-//! open last (`"mode"` in link_raid_app.json). Each lists the other under "Other tool" (below the
-//! bot's menu, at the bottom of the crys reader's panel), which swaps to it in the same window; their own settings files stay separate
-//! (link-raid-automation-settings.ini, crys_reader_settings.json).
+//! The app window: the link raid bot's settings app or the crys panel (crys reader and crys
+//! reroller), whichever was open last (`"mode"` in link_raid_app.json). Both have the same tabs
+//! along the top (LR player, Read crys, Reroll crys), which swap tools in the same window; their
+//! own settings files stay separate (link-raid-automation-settings.ini, crys_reader_settings.json).
 
 use crate::crys_reader;
 use crate::gui;
