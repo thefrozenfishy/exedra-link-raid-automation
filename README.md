@@ -167,6 +167,13 @@ game.
 - Every Auto Roll is up to 500 rolls, 250,000 coins and 100,000 paint drops; it starts the next
   500 by itself. Stop it any time (Stop on the panel, or **Ctrl+Shift+Q** on Windows).
 
+## Updates
+
+When a newer release is out, both apps show a banner at the top: click it for the download.
+Under it are the names of the last three changes you're missing (code commits since your
+version); "Hide details" folds the list away and is remembered. Dev builds always
+show the latest release and its last three changes.
+
 ## Bug notes
 
 * Scrolling the join list by hand while it runs, or an unusual window size, can confuse it;

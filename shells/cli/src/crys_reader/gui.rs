@@ -105,7 +105,7 @@ struct Shared {
     kioku: AtomicUsize,
     stop: Mutex<Arc<AtomicBool>>,
     pause: Arc<AtomicBool>,
-    update: Mutex<Option<(String, String)>>,
+    update: Mutex<Option<crate::update::Update>>,
 }
 
 impl Hooks for Shared {
@@ -401,8 +401,8 @@ impl App {
                 }
             });
         });
-        if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
-            crate::gui::update_banner(ui, &latest, &url);
+        if let Some(u) = self.shared.update.lock().unwrap().clone() {
+            crate::gui::update_banner(ui, &u);
         }
     }
 

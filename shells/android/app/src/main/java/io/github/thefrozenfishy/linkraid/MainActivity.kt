@@ -567,21 +567,56 @@ class MainActivity : Activity() {
         build()
     }
 
-    /** `(latest version, release page)` when a newer release than this app is out. */
-    private var update: Pair<String, String>? = null
+    /** The newer release and its changes (shells/cli/src/update.rs does the same on PC: keep the two in step). */
+    private data class Change(val title: String, val body: String)
+    private data class Update(val latest: String, val url: String, val dev: Boolean, val changes: List<Change>, val more: Int)
+
+    private var update: Update? = null
     private var bannerSlot: LinearLayout? = null
 
-    /** "A new version is available" under the title; tap it for the release page. */
+    /** Whether the banner lists the changes (else just its two lines): open until hidden, remembered. */
+    private var updateDetails: Boolean
+        get() = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("update_details", true)
+        set(v) = getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("update_details", v).apply()
+
+    /** "A new version is available" under the title (tap it for the release page), then the last
+     *  change titles (Hide details folds them away). */
     private fun showUpdateBanner() {
         val slot = bannerSlot ?: return
         slot.removeAllViews()
-        val (latest, url) = update ?: return
-        slot.addView(Look.text(this, p, "A new version is available ($latest, you have ${appVersion()}). Tap to download.", 14f, p.accent).apply {
+        val u = update ?: return
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             background = Look.rounded(this@MainActivity, p.buttonFill, 12, p.accent)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        }
+        val head = if (u.dev) "The latest release is ${u.latest} (this is a dev build). Tap to download."
+        else "A new version is available (${u.latest}, you have ${appVersion()}). Tap to download."
+        box.addView(Look.text(this, p, head, 14f, p.accent).apply {
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url))) }
         })
+        if (u.changes.isNotEmpty()) {
+            val open = updateDetails
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(6), 0, dp(2))
+                addView(Look.text(this@MainActivity, p, if (u.dev) "Latest changes" else "What you're missing", 13f, p.text, bold = true)
+                    .apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+                addView(Look.text(this@MainActivity, p, if (open) "Hide details" else "Show details", 12f, p.muted).apply {
+                    paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                    setOnClickListener {
+                        updateDetails = !open
+                        showUpdateBanner()
+                    }
+                })
+            })
+            if (open) {
+                for (c in u.changes) box.addView(Look.text(this, p, "• ${c.title}", 13f, p.text))
+                if (u.more > 0) box.addView(Look.text(this, p, "…and ${u.more} more", 12f, p.muted))
+            }
+        }
+        slot.addView(box)
     }
 
     private fun appVersion(): String = try {
@@ -590,24 +625,72 @@ class MainActivity : Activity() {
         "dev"
     }
 
-    /** Release builds are "v<run>"; dev builds ("dev-<run>") never ask to update. */
+    private fun httpGet(url: String): String? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 15_000
+        c.setRequestProperty("User-Agent", "exedra-link-raid-automation")
+        try {
+            if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
+        } finally {
+            c.disconnect()
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** A commit message as a title and a description (trailers dropped, long ones cut). */
+    private fun splitMessage(m: String): Change {
+        val lines = m.lines()
+        val rest = lines.drop(1).map { it.trimEnd() }
+            .filter { !it.startsWith("Co-authored-by:") && !it.startsWith("Signed-off-by:") }
+            .dropWhile { it.isBlank() }
+        val kept = rest.take(BODY_LINES).dropLastWhile { it.isBlank() }
+        var body = kept.joinToString("\n")
+        if (rest.drop(BODY_LINES).any { it.isNotBlank() }) body += "\n…"
+        return Change(lines.firstOrNull()?.trim() ?: "", body)
+    }
+
+    /** Release builds are "v<run>": the changes after their own release. Dev builds ("dev-<run>")
+     *  count as v1, so they always show the latest release and its last three changes. Changes are
+     *  non-merge commits touching the code folders (not the boss schedule / community list), "Internal:"
+     *  ones left out (see CONTRIBUTING.md). */
     private fun fetchLatestVersion() {
-        val mine = appVersion().removePrefix("v").toIntOrNull() ?: return
+        val mineNum = appVersion().removePrefix("v").toIntOrNull()
+        val dev = mineNum == null
+        val mine = mineNum ?: 1
         Thread {
             val found = try {
-                val c = URL(RELEASES_URL).openConnection() as HttpURLConnection
-                c.connectTimeout = 10_000
-                c.readTimeout = 15_000
-                try {
-                    if (c.responseCode == 200) {
-                        val tag = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("tag_name")
-                        val latest = tag.removePrefix("version-").removePrefix("v").toIntOrNull()
-                        if (latest != null && latest > mine) {
-                            "v$latest" to "https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/$tag"
-                        } else null
-                    } else null
-                } finally {
-                    c.disconnect()
+                val tag = JSONObject(httpGet("$API/releases/latest") ?: "{}").optString("tag_name")
+                val latest = tag.removePrefix("version-").removePrefix("v").toIntOrNull()
+                if (latest == null || latest <= mine) null else {
+                    val seen = HashSet<String>()
+                    val code = ArrayList<Triple<String, String, String>>() // sha, date, message
+                    for (path in CODE_PATHS) {
+                        val a = org.json.JSONArray(httpGet("$API/commits?sha=$tag&path=$path&per_page=30") ?: "[]")
+                        for (i in 0 until a.length()) {
+                            val c = a.getJSONObject(i)
+                            if ((c.optJSONArray("parents")?.length() ?: 0) > 1) continue
+                            val sha = c.optString("sha")
+                            if (!seen.add(sha)) continue
+                            val commit = c.getJSONObject("commit")
+                            if (commit.optString("message").lowercase().startsWith("internal:")) continue
+                            code.add(Triple(sha, commit.optJSONObject("committer")?.optString("date") ?: "", commit.optString("message")))
+                        }
+                    }
+                    code.sortByDescending { it.second }
+                    var list: List<Triple<String, String, String>> = code
+                    if (!dev) {
+                        httpGet("$API/compare/version-$mine...$tag")?.let { b ->
+                            val a = JSONObject(b).optJSONArray("commits")
+                            if (a != null) {
+                                val since = (0 until a.length()).map { a.getJSONObject(it).optString("sha") }.toHashSet()
+                                list = code.filter { it.first in since }
+                            }
+                        }
+                    }
+                    Update("v$latest", "https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/$tag", dev,
+                        list.take(SHOWN).map { splitMessage(it.third) }, maxOf(0, list.size - SHOWN))
                 }
             } catch (e: Exception) {
                 null
@@ -658,6 +741,11 @@ class MainActivity : Activity() {
 
     companion object {
         const val COMMUNITY_URL = "https://raw.githubusercontent.com/thefrozenfishy/exedra-link-raid-automation/main/community.txt"
-        const val RELEASES_URL = "https://api.github.com/repos/thefrozenfishy/exedra-link-raid-automation/releases/latest"
+        const val API = "https://api.github.com/repos/thefrozenfishy/exedra-link-raid-automation"
+        /** The folders whose commits are patches (the exe and the APK are built from these). */
+        val CODE_PATHS = listOf("core", "kernel", "crys", "shells")
+        /** How many changes the banner lists, and description lines per change. */
+        const val SHOWN = 3
+        const val BODY_LINES = 8
     }
 }

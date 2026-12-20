@@ -398,9 +398,15 @@ fn load_names(shell: &mut Shell) -> CrysNames {
 }
 
 fn check_version() {
-    if let Some((latest, url)) = crate::newer_version() {
-        println!("New version available: {latest}, you are on {VERSION}");
-        println!("Get it on {url}");
+    if VERSION == "vDEV" {
+        return;
+    }
+    if let Some(u) = crate::newer_version() {
+        println!("New version available: {}, you are on {VERSION}", u.latest);
+        for c in &u.changes {
+            println!("  new: {}", c.title);
+        }
+        println!("Get it on {}", u.url);
     }
 }
 

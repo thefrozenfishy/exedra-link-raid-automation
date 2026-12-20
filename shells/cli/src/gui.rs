@@ -121,8 +121,8 @@ struct Shared {
     screen: Mutex<String>,
     log: Mutex<VecDeque<(LogLevel, String)>>,
     controls: Mutex<Controls>,
-    /// `(latest version, release page)` when a newer release is out (checked once at start).
-    update: Mutex<Option<(String, String)>>,
+    /// the newer release and its changes, when there is one (checked once at start)
+    update: Mutex<Option<crate::update::Update>>,
 }
 
 impl Hooks for Shared {
@@ -448,8 +448,8 @@ impl App {
                 }
             });
         });
-        if let Some((latest, url)) = self.shared.update.lock().unwrap().clone() {
-            update_banner(ui, &latest, &url);
+        if let Some(u) = self.shared.update.lock().unwrap().clone() {
+            update_banner(ui, &u);
         }
         // the tools as tabs, as on the crys panel: this bot, then the two crys tools
         ui.horizontal(|ui| {
@@ -753,23 +753,79 @@ impl App {
 }
 
 /// "A new version is available": a gold bar under the header that opens the release page.
-pub fn update_banner(ui: &mut egui::Ui, latest: &str, url: &str) {
-    let r = egui::Frame::new()
+pub fn update_banner(ui: &mut egui::Ui, u: &crate::update::Update) {
+    egui::Frame::new()
         .fill(gold(0.14))
         .stroke(Stroke::new(1.0, gold(0.4)))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(format!("A new version is available ({latest}, you have {}). Click to download.", crate::VERSION)).color(ACCENT).size(12.5));
-        })
-        .response
-        .interact(Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(url);
-    if r.clicked() {
-        open_link(url);
+            let head = if u.dev {
+                format!("The latest release is {} (this is a dev build). Click to download.", u.latest)
+            } else {
+                format!("A new version is available ({}, you have {}). Click to download.", u.latest, crate::VERSION)
+            };
+            let r = ui
+                .add(egui::Label::new(RichText::new(head).color(ACCENT).size(12.5)).sense(Sense::click()))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(&u.url);
+            if r.clicked() {
+                open_link(&u.url);
+            }
+            if u.changes.is_empty() {
+                return;
+            }
+            let mut open = update_details();
+            ui.horizontal(|ui| {
+                let what = if u.dev { "Latest changes" } else { "What you're missing" };
+                ui.label(RichText::new(what).color(TEXT).size(12.0).strong());
+                let t = if open { "Hide details" } else { "Show details" };
+                if ui
+                    .add(egui::Label::new(RichText::new(t).color(MUTED).size(11.0).underline()).sense(Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    open = !open;
+                    set_update_details(open);
+                }
+            });
+            if !open {
+                return;
+            }
+            for c in &u.changes {
+                ui.label(RichText::new(format!("• {}", c.title)).color(TEXT).size(12.0));
+            }
+            if u.more > 0 {
+                ui.label(RichText::new(format!("…and {} more", u.more)).color(MUTED).size(11.0));
+            }
+        });
+}
+
+/// Whether the update banner lists the changes (else just its two lines): 0 not read yet, 1 open, 2 hidden.
+static UPDATE_DETAILS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Open until hidden, remembered in `link_raid_app.json` ("update_details"), shared by both
+/// tools' windows.
+fn update_details() -> bool {
+    use std::sync::atomic::Ordering;
+    if UPDATE_DETAILS.load(Ordering::Relaxed) == 0 {
+        let v: serde_json::Value = std::fs::read_to_string(SAVED).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let open = v.get("update_details").and_then(|x| x.as_bool()).unwrap_or(true);
+        UPDATE_DETAILS.store(if open { 1 } else { 2 }, Ordering::Relaxed);
     }
+    UPDATE_DETAILS.load(Ordering::Relaxed) == 1
+}
+
+fn set_update_details(open: bool) {
+    UPDATE_DETAILS.store(if open { 1 } else { 2 }, std::sync::atomic::Ordering::Relaxed);
+    // other keys stay
+    let mut v: serde_json::Value = std::fs::read_to_string(SAVED).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if !v.is_object() {
+        v = serde_json::json!({});
+    }
+    v["update_details"] = serde_json::json!(open);
+    let _ = std::fs::write(SAVED, v.to_string());
 }
 
 /// Open a web page in the default browser.
