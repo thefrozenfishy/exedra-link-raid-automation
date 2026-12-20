@@ -171,7 +171,8 @@ game.
 
 When a newer release is out, both apps show a banner at the top: click it for the download.
 Under it are the names of the last three changes you're missing (code commits since your
-version); "Hide details" folds the list away and is remembered. Dev builds always
+version); "Hide details" folds the list away and is remembered. Those names are the commit
+titles, so they're written for users: see [CONTRIBUTING.md](CONTRIBUTING.md). Dev builds always
 show the latest release and its last three changes.
 
 ## Bug notes
