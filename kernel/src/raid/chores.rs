@@ -409,7 +409,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 let mut log = self.p.load_text(PVP_LOG_FILE).unwrap_or_default();
                 log.push_str(&format!("{t}\t{name}\t+{points}\t{verdict}\n"));
                 self.p.save_text(PVP_LOG_FILE, &log)?;
-                if won == Some(false) && !is_close_name(&normalize_list_name(&name), &no_fight) {
+                let readable = !name.starts_with("opponent ") && normalize_list_name(&name).chars().count() >= 3;
+                if won == Some(false) && readable && !is_close_name(&normalize_list_name(&name), &no_fight) {
                     let mut text = self.p.load_text(PVP_NO_FIGHT_FILE).unwrap_or_default();
                     if !text.is_empty() && !text.ends_with('\n') {
                         text.push('\n');
@@ -509,7 +510,16 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                     let name = self.raw_text_rect(self.row("pvp_name", i), &format!("pvp_name_{i}"))?;
                     let key = normalize_list_name(&name);
                     self.debug(format!("PvP opponent {i}: {name:?} +{points:?}"));
-                    if points != Some(tier) || key.chars().count() < 3 {
+                    if points != Some(tier) {
+                        continue;
+                    }
+                    if key.chars().count() < 3 {
+                        // a name that doesn't read can't be checked against the list; with an
+                        // empty list there's nothing to check, so fight them anyway
+                        if no_fight.is_empty() {
+                            let shown = if name.is_empty() { format!("opponent {}", i + 1) } else { name };
+                            return Ok(Some((i, shown, tier)));
+                        }
                         continue;
                     }
                     if is_close_name(&key, no_fight) {
@@ -554,14 +564,32 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(None)
     }
 
-    /// A read as the game shows it (trimmed, one line), for names kept in files.
+    /// A read as the game shows it (trimmed, one line), for names kept in files. When the plain
+    /// crop reads nothing (Windows OCR on the opponent names, 2026-12-21: it refreshed and
+    /// refreshed), again with only the bright text kept, black on white.
     fn raw_text_rect(&mut self, r: PxRect, tag: &str) -> PResult<String> {
         let layout = self.layout;
-        let img = imgops::crop_for_ocr(self.frame()?, &layout, r, 2);
-        let g = imgops::to_gray(&img);
+        let g = imgops::to_gray(&imgops::crop_for_ocr(self.frame()?, &layout, r, 2));
         let raw = self.p.ocr(&imgops::gray_to_frame(&g), &OcrRequest::block())?;
         let t = raw.split_whitespace().collect::<Vec<_>>().join(" ");
         self.debug(format!("{tag} > {raw:?}"));
+        if t.chars().any(|c| c.is_alphanumeric()) {
+            return Ok(t);
+        }
+        let mut vals: Vec<u8> = g.pixels().map(|p| p.0[0]).collect();
+        if vals.is_empty() {
+            return Ok(t);
+        }
+        vals.sort_unstable();
+        let cut = vals[(vals.len() as f32 * 0.85) as usize].max(150);
+        let mut bw = g.clone();
+        for p in bw.pixels_mut() {
+            p.0[0] = if p.0[0] > cut { 0 } else { 255 };
+        }
+        let bw = imgops::pad(&bw, 10, 255);
+        let raw = self.p.ocr(&imgops::gray_to_frame(&bw), &OcrRequest::block())?;
+        let t = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.debug(format!("{tag} (bright) > {raw:?}"));
         Ok(t)
     }
 
