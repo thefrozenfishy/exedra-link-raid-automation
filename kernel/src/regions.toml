@@ -724,6 +724,11 @@ rect = [0.4, 0.1, 0.6, 0.155]
 point = [0.62, 0.81]
 mobile_dy = 14
 
+# "Tap to continue" on the PvP result: on the character (taps under the "Tap to continue" text
+# were ignored); on Player Match that's the artwork
+[pvp_continue]
+point = [0.3, 0.5]
+
 # the result's big "WIN" / "LOSE", top right
 [pvp_result]
 rect = [0.6, 0.0, 0.85, 0.16]

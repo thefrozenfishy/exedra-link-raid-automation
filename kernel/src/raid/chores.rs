@@ -163,11 +163,15 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     /// Tap past result and reward screens ("Tap to continue") until the title shows.
     fn continue_until_title(&mut self, word: &str) -> PResult<bool> {
+        self.continue_until_title_at(word, "chores_continue")
+    }
+
+    fn continue_until_title_at(&mut self, word: &str, tap: &str) -> PResult<bool> {
         for _ in 0..CONTINUE_TAPS {
             if self.title_has(word)? {
                 return Ok(true);
             }
-            self.click_name("chores_continue")?;
+            self.click_name(tap)?;
             self.wait(1.5)?;
         }
         self.info(format!("Daily chores: the \"{word}\" screen didn't come back"));
@@ -360,9 +364,15 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             self.info("PvP: Player Match didn't open, skipping it");
             return self.chores_home();
         }
+        // what's left, counted down after each match: a lone "1" read as nothing (2026-12-21 run)
+        let mut known: Option<u32> = None;
         for _ in 0..6 {
             // only the number before the "/": the "5" after it read as "Ss" (Tesseract)
-            let plays = plays_left(&self.text_slash("pvp_free_plays")?);
+            let read = plays_left(&self.text_slash("pvp_free_plays")?);
+            let plays = read.or(known);
+            if read.is_none() && known.is_some() {
+                self.debug(format!("PvP: free plays didn't read, counted {known:?}"));
+            }
             match plays {
                 Some(0) => {
                     self.info("PvP: no free plays left");
@@ -392,6 +402,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 break;
             }
             self.click_name("pvp_prep_play")?;
+            known = plays.map(|n| n.saturating_sub(1));
             let won = self.pvp_battle()?;
             let verdict = match won {
                 Some(true) => "won",
@@ -416,7 +427,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                     self.info(format!("PvP: {name} added to the no-fight list"));
                 }
             }
-            if !self.continue_until_title("match")? {
+            // the result screen ignored taps under its "Tap to continue" (2026-12-21 run): tap on
+            // the character instead
+            if !self.continue_until_title_at("match", "pvp_continue")? {
                 break;
             }
             self.wait(1.0)?;
