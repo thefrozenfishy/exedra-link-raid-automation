@@ -368,7 +368,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         let mut known: Option<u32> = None;
         for _ in 0..6 {
             // only the number before the "/": the "5" after it read as "Ss" (Tesseract)
-            let read = plays_left(&self.text_slash("pvp_free_plays")?);
+            let read = match self.free_plays_digit()? {
+                Some(n) => Some(n),
+                None => plays_left(&self.text_slash("pvp_free_plays")?),
+            };
             let plays = read.or(known);
             if read.is_none() && known.is_some() {
                 self.debug(format!("PvP: free plays didn't read, counted {known:?}"));
@@ -462,6 +465,20 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     fn at_hub(&mut self) -> PResult<bool> {
         let hub = self.text("home_quests_box")?;
         Ok(hub.contains("ques") && hub.contains("party"))
+    }
+
+    /// The free plays left by the digit templates: the coloured digit right before "/ 5" (teal,
+    /// which Windows OCR read as nothing when it was a "1"). The first glyph, if it matched for sure.
+    fn free_plays_digit(&mut self) -> PResult<Option<u32>> {
+        let r = self.rect("pvp_free_plays_n");
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        self.debug(format!("pvp_free_plays_n digits {:?}", d.glyphs));
+        Ok(match d.glyphs.first() {
+            Some((Some(g), s)) if *s >= 0.8 => Some(*g as u32),
+            _ => None,
+        })
     }
 
     /// A number standing alone in a box ("Skips 5"): Windows OCR tends to read nothing there, so

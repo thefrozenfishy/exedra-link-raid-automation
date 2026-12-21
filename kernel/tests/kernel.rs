@@ -67,7 +67,7 @@ fn pc_layout_is_v1_identity() {
 fn regions_cover_the_v1_set() {
     let r = lra_kernel::regions::builtin();
     // v1 had 88; the 4 crisis ones are gone with crisis, crys_crystalis_title, login_bonus_title, news_hide_today, news_close, notice_tabs, item_validity_ok, returning_to_title_ok, title_support, title_tap_to_start and asset_download_ok are new
-    assert_eq!(r.names().count(), 155);
+    assert_eq!(r.names().count(), 156);
     assert!(r.def("crisis_team_name").is_none());
     for must in ["join_button", "join_button_box", "refresh_button", "current_player_count", "boss_hp", "menu_button"] {
         assert!(r.def(must).is_some(), "{must}");
@@ -184,4 +184,15 @@ fn joined_count_digits_at_1366() {
         let confident: Vec<u8> = d.glyphs.iter().take_while(|(g, s)| g.is_some() && *s >= 0.75).map(|(g, _)| g.unwrap()).collect();
         assert_eq!(confident, want, "{path}: {:?}", d.glyphs);
     }
+}
+
+/// "Available Free Plays: 1 / 5": the teal "1" by the digit templates (Windows OCR read nothing).
+#[test]
+fn pvp_free_plays_digit() {
+    let r = lra_kernel::regions::builtin();
+    let l = Layout::new(1024, 576, Platform::Pc);
+    let f = load("tests/assets/pc_1024x576_pvp_1_free_play.png");
+    let img = lra_kernel::imgops::crop_v1(&f, &l, r.rect(&l, "pvp_free_plays_n").unwrap());
+    let d = lra_kernel::digits::read_digits(&img);
+    assert!(matches!(d.glyphs.first(), Some((Some(1), s)) if *s >= 0.8), "{:?}", d.glyphs);
 }
