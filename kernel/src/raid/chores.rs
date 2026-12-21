@@ -447,8 +447,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// popup's X (2026-12-21 run), and a right click alone didn't leave Upgrade Quests on PC.
     fn chores_home(&mut self) -> PResult<()> {
         for i in 0..10 {
+            // twice, 2 s apart: back from Upgrade Quests the hub shows for a moment before the
+            // Quests menu opens over it again (2026-12-21 run: Player Match then tapped that menu)
             if self.at_hub()? {
-                return Ok(());
+                self.wait(2.0)?;
+                if self.at_hub()? {
+                    return Ok(());
+                }
             }
             if i % 2 == 0 {
                 self.click_name("chores_back_arrow")?;
