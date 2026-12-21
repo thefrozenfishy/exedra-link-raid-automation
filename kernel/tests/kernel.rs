@@ -67,7 +67,7 @@ fn pc_layout_is_v1_identity() {
 fn regions_cover_the_v1_set() {
     let r = lra_kernel::regions::builtin();
     // v1 had 88; the 4 crisis ones are gone with crisis, crys_crystalis_title, login_bonus_title, news_hide_today, news_close, notice_tabs, item_validity_ok, returning_to_title_ok, title_support, title_tap_to_start and asset_download_ok are new
-    assert_eq!(r.names().count(), 157);
+    assert_eq!(r.names().count(), 158);
     assert!(r.def("crisis_team_name").is_none());
     for must in ["join_button", "join_button_box", "refresh_button", "current_player_count", "boss_hp", "menu_button"] {
         assert!(r.def(must).is_some(), "{must}");
@@ -195,4 +195,16 @@ fn pvp_free_plays_digit() {
     let img = lra_kernel::imgops::crop_v1(&f, &l, r.rect(&l, "pvp_free_plays_n").unwrap());
     let d = lra_kernel::digits::read_digits(&img);
     assert!(matches!(d.glyphs.first(), Some((Some(1), s)) if *s >= 0.8), "{:?}", d.glyphs);
+}
+
+/// The join screen's "00:23:29" time left, by the digit templates (for the under-an-hour kill).
+#[test]
+fn join_time_digits() {
+    let r = lra_kernel::regions::builtin();
+    let l = Layout::new(1024, 576, Platform::Pc);
+    let f = load("tests/assets/pc_1024x576_join_23min_left.png");
+    let img = lra_kernel::imgops::crop_v1(&f, &l, r.rect(&l, "join_time").unwrap());
+    let d = lra_kernel::digits::read_digits(&img);
+    let s: String = d.glyphs.iter().filter(|(g, s)| g.is_some() && *s >= 0.8).map(|(g, _)| char::from(b'0' + g.unwrap())).collect();
+    assert_eq!(s, "002329", "{:?}", d.glyphs);
 }

@@ -255,6 +255,11 @@ verified = true
 rect = [0.5, 0.42, 0.7, 0.52]
 ax = 0.0
 
+# the selected battle's time left, "00:23:29" under Round in the right panel
+[join_time]
+rect = [0.725, 0.365, 0.82, 0.405]
+ax = 0.7
+
 [current_player_count]
 rect = [0.75, 0.41, 0.76, 0.46]
 ax = 0.7

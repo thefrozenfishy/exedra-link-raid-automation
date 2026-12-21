@@ -939,6 +939,23 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.click_name("refresh_button")
     }
 
+    /// The selected battle's time left in seconds ("00:23:29" in the right panel), by the digit
+    /// templates; None unless exactly six digits match for sure.
+    fn join_time_left(&mut self) -> PResult<Option<u32>> {
+        let r = self.rect("join_time");
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        let sure: Vec<u32> = d.glyphs.iter().filter(|(g, s)| g.is_some() && *s >= 0.8).map(|(g, _)| g.unwrap() as u32).collect();
+        self.debug(format!("join_time digits {sure:?}"));
+        if sure.len() != 6 {
+            return Ok(None);
+        }
+        let n = |i: usize| sure[i] * 10 + sure[i + 1];
+        let (h, m, sec) = (n(0), n(2), n(4));
+        Ok((m < 60 && sec < 60).then_some(h * 3600 + m * 60 + sec))
+    }
+
     /// v1 `start_join`.
     fn start_join(&mut self) -> PResult<()> {
         self.join_with_strongest_team = false;
@@ -958,6 +975,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 if players >= 8 {
                     self.debug(format!("Found room with {players} players, killing"));
                     self.join_with_strongest_team = true;
+                } else if let Some(left) = self.join_time_left()? {
+                    // under an hour left: kill it too (only levels 1-4 use the kill team, start_play)
+                    if left < 3600 {
+                        self.debug(format!("Found room with {}:{:02} left, killing", left / 60, left % 60));
+                        self.join_with_strongest_team = true;
+                    }
                 }
                 self.info("Joining a battle");
                 self.refresh_count = 0;
