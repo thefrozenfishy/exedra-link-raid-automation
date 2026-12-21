@@ -225,25 +225,21 @@ class CrysPage(
             val labels = listOf("—") + CrysStore.EFFECTS.map { it.second }
             for (i in 0 until 3) {
                 val (key, tier) = targets[i]
-                val sp = android.widget.Spinner(this@CrysPage)
-                sp.adapter = android.widget.ArrayAdapter(this@CrysPage, android.R.layout.simple_spinner_dropdown_item, labels)
+                // a button that opens the list (a Spinner here drew nothing on some phones)
                 val chosen = CrysStore.EFFECTS.indexOfFirst { it.first == key }
-                sp.setSelection(chosen + 1)
-                sp.background = Look.rounded(this@CrysPage, p.buttonFill, 12, p.buttonStroke)
-                sp.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { topMargin = dp(10) }
-                sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                        (v as? android.widget.TextView)?.setTextColor(p.text)
-                        val k = if (pos == 0) "" else CrysStore.EFFECTS[pos - 1].first
-                        if (k != key) {
-                            CrysStore.setRerollTarget(this@CrysPage, i, k, tier)
+                val shown = if (chosen < 0) "Target ${i + 1}: none (tap to pick)" else "Target ${i + 1}: ${labels[chosen + 1]}"
+                action(shown) {
+                    AlertDialog.Builder(this@CrysPage)
+                        .setTitle("Target ${i + 1}")
+                        .setSingleChoiceItems(labels.toTypedArray(), chosen + 1) { d, pos ->
+                            val k = if (pos == 0) "" else CrysStore.EFFECTS[pos - 1].first
+                            if (k != key) CrysStore.setRerollTarget(this@CrysPage, i, k, tier)
+                            d.dismiss()
                             rebuild()
                         }
-                    }
-                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                        .setNegativeButton("Cancel", null)
+                        .show()
                 }
-                addView(sp)
                 val e = CrysStore.EFFECTS.getOrNull(chosen) ?: continue
                 val (s9, s10) = e.third
                 if (s9.isEmpty()) {
