@@ -514,9 +514,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                         continue;
                     }
                     if key.chars().count() < 3 {
-                        // a name that doesn't read can't be checked against the list; with an
-                        // empty list there's nothing to check, so fight them anyway
-                        if no_fight.is_empty() {
+                        // a name that doesn't read can't be checked against the list: the
+                        // "Fight players it can't read" setting decides
+                        if self.s.chores.pvp_fight_unreadable {
                             let shown = if name.is_empty() { format!("opponent {}", i + 1) } else { name };
                             return Ok(Some((i, shown, tier)));
                         }

@@ -107,6 +107,8 @@ pub struct Chores {
     pub pvp_lower: bool,
     /// note each result in pvp_log.txt and add players it lost to to the no-fight list
     pub pvp_avoid_losses: bool,
+    /// fight an opponent whose name doesn't read (it can't be checked against the list)
+    pub pvp_fight_unreadable: bool,
 }
 
 impl Default for Chores {
@@ -120,6 +122,7 @@ impl Default for Chores {
             pvp_target: "135".into(),
             pvp_lower: true,
             pvp_avoid_losses: true,
+            pvp_fight_unreadable: true,
         }
     }
 }
@@ -328,6 +331,7 @@ impl Settings {
             ("chores", "pvp_target") => self.chores.pvp_target = v,
             ("chores", "pvp_lower") => self.chores.pvp_lower = b(&v)?,
             ("chores", "pvp_avoid_losses") => self.chores.pvp_avoid_losses = b(&v)?,
+            ("chores", "pvp_fight_unreadable") => self.chores.pvp_fight_unreadable = b(&v)?,
             _ => {} // [crisis] (removed from the game), [tff]/[test] dev flags and unknown keys
         }
         Ok(())
@@ -438,6 +442,7 @@ pub fn complete_legacy_ini(src: &str) -> String {
                 ("pvp_target", d.chores.pvp_target.clone()),
                 ("pvp_lower", b(d.chores.pvp_lower)),
                 ("pvp_avoid_losses", b(d.chores.pvp_avoid_losses)),
+                ("pvp_fight_unreadable", b(d.chores.pvp_fight_unreadable)),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))

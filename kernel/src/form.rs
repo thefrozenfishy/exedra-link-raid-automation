@@ -129,6 +129,7 @@ pub const FIELDS: &[Field] = &[
     fn_(Page::Chores, "chores", "pvp", "Play the 5 free PvP matches", "Player Match, before the missions are claimed. Off: play them yourself.", Kind::Bool, "daily_chores"),
     fn_(Page::Chores, "chores", "pvp_target", "PvP opponents worth", "Picks an opponent with this \"+N points upon win\" tag.", Kind::Choice(PVP_TARGETS), "pvp"),
     fn_(Page::Chores, "chores", "pvp_lower", "Go lower when stuck", "No allowed opponent at that tag after 5 refreshes: try the next lower one. Off: stop, and play the rest yourself.", Kind::Bool, "pvp"),
+    fn_(Page::Chores, "chores", "pvp_fight_unreadable", "Fight players it can't read", "When an opponent's name doesn't read it can't be checked against the no-fight list. On: fight them anyway. Off: treat them as no-fight.", Kind::Bool, "pvp"),
     fn_(Page::Chores, "chores", "pvp_avoid_losses", "Avoid players it lost to", "Logs every match in pvp_log.txt and adds players it lost to to the no-fight list.", Kind::Bool, "pvp"),
     // Other
     f(Page::Other, "general", "sleep_multiplier", "Speed", "Raise it if your PC or phone is slow and loading screens take longer than the tool waits.", Kind::Speed),

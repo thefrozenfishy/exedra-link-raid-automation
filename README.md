@@ -105,7 +105,9 @@ rewards), it does the daily chores from the home screen, then goes back to farmi
   **PvP no-fight list** (`pvp_no_fight.txt`, one name per line, edited on the same page), skips
   the battle and reads the result. It refreshes the opponents up to 5 times per tag; with **Go
   lower when stuck** it then tries the next lower tag, otherwise it stops and leaves the rest of
-  the plays to you. It only ever presses Play while free plays are left. With **Avoid players it
+  the plays to you. **Fight players it can't read** (on by default) decides what happens when an opponent's name
+  doesn't read: fight them anyway, or treat them as no-fight. It only ever presses Play while free
+  plays are left. With **Avoid players it
   lost to** (on by default) every match goes into `pvp_log.txt` and players it lost to are added
   to the no-fight list;
 * claims every mission tab (Daily, Weekly, Challenges, Limited Time, Union, Link Raid, then Daily
