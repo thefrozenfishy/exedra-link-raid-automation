@@ -679,6 +679,27 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// when it doesn't read. Its colour band narrows the levels it can be (diff_range).
     pub fn join_level(&mut self) -> PResult<Option<u8>> {
         let eligible = self.diff_range("join_lvl")?;
+        // The number first by the digit templates, on the right half of the box ("Lvl." left
+        // out): Windows OCR missed the lone digit of levels 5-8 (2026-12-21 user video, level 8
+        // never joined); the templates read 5-20 from 1014x576 and 1024x576 shots. Only digits
+        // matched for sure count ("." and the box edge read as unsure glyphs).
+        let mut r = self.rect("join_lvl");
+        r.x0 += (r.x1 - r.x0) * 0.5;
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        let sure: String = d
+            .glyphs
+            .iter()
+            .filter(|(g, s)| g.is_some() && *s >= JOIN_LVL_MIN_SCORE)
+            .map(|(g, _)| char::from(b'0' + g.unwrap()))
+            .collect();
+        self.debug(format!("join_lvl digits {sure:?} ({:?})", d.glyphs));
+        if let Ok(l) = sure.parse::<u8>() {
+            if eligible.contains(&l) {
+                return Ok(Some(l));
+            }
+        }
         let wl = format!("LvlEX{}", Self::whitelist_for(&eligible, "ilI"));
         self.debug(format!("eligible NRs {wl}"));
         let lvl_text = normalize_1_and_0(&self.text_ex("join_lvl", false, Some(&wl))?);
@@ -1613,6 +1634,9 @@ pub fn is_link_raid_screen(s: State) -> bool {
 }
 
 /// Digit confidence a full-lobby "10" needs (see `current_state`).
+/// Digit score for the join level's digits (real ones 0.87+, the "." and box edge under 0.65).
+const JOIN_LVL_MIN_SCORE: f32 = 0.8;
+
 /// Digit score for the joined battles count (real digits 0.88+, the "/" as 6 at 0.55).
 const JOINED_MIN_SCORE: f32 = 0.75;
 

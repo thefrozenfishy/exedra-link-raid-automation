@@ -21,6 +21,8 @@ struct Mock {
     stop_after: Option<u32>,
     now: i64,
     logs: Vec<String>,
+    /// a real screenshot to capture instead of a black frame
+    shot: Option<Frame>,
 }
 
 impl Mock {
@@ -36,6 +38,7 @@ impl Mock {
             stop_after: None,
             now: 1_764_000_000_000,
             logs: vec![],
+            shot: None,
         }
     }
 }
@@ -45,6 +48,9 @@ impl Platform for Mock {
         self.captures += 1;
         if self.stop_after.is_some_and(|n| self.captures > n) {
             return Err(lra_kernel::platform::PlatformError::Stopped);
+        }
+        if let Some(f) = &self.shot {
+            return Ok(f.clone());
         }
         Ok(Frame::new(self.layout.width, self.layout.height, vec![0; (self.layout.width * self.layout.height * 4) as usize]))
     }
@@ -366,4 +372,23 @@ fn host_level_from_label() {
     assert_eq!(level_after_lvl("1v1i2"), Some(12));
     assert_eq!(level_after_lvl("lvl"), None);
     assert_eq!(level_after_lvl("round5"), None);
+}
+
+/// The join level from the digit templates when OCR reads nothing (Windows OCR missed the lone
+/// "8" of a level 8 battle in a 1014x576 window, 2026-12-21).
+#[test]
+fn join_level_reads_without_ocr() {
+    for (path, want) in [
+        ("tests/assets/pc_1014x576_join_lvl8.png", 8),
+        ("tests/assets/pc_1024x576_join_lvl20.png", 20),
+        ("tests/assets/pc_1024x576_join_lvl9.png", 9),
+    ] {
+        let img = image::open(path).unwrap().to_rgba8();
+        let (w, h) = img.dimensions();
+        let mut m = Mock::new(&[]);
+        m.layout = Layout::new(w, h, Os::Pc);
+        m.shot = Some(Frame::new(w, h, img.into_raw()));
+        let mut bot = RaidBot::new(&mut m, lra_kernel::regions::builtin(), settings(), Lists::default(), vec![], "test").unwrap();
+        assert_eq!(bot.join_level().unwrap(), Some(want), "{path}");
+    }
 }
