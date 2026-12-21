@@ -678,6 +678,13 @@ ax = 0.0
 rect = [0.66, 0.835, 0.84, 0.88]
 ax = 1.0
 
+# the red dot on Play's top-right corner, there while free plays are left: its red core
+# (0.87, 0.35, 0.31) against the button (0.48, 0.43, 0.36)
+[pvp_free_dot]
+rect = [0.844, 0.86, 0.852, 0.872]
+ax = 1.0
+mobile_dy = 22
+
 # just the number of free plays left (the "/" after it reads as an unsure 7)
 [pvp_free_plays_n]
 rect = [0.795, 0.84, 0.818, 0.875]

@@ -320,13 +320,6 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     }
 }
 
-/// "availablefreeplays4/5" -> 4: the digits right before the "/".
-pub fn plays_left(t: &str) -> Option<u32> {
-    let (a, _) = t.split_once('/')?;
-    let tail: String = a.chars().rev().take_while(|c| c.is_ascii_digit() || matches!(c, 'o' | 'l' | 'i')).collect::<Vec<_>>().into_iter().rev().collect();
-    normalize_1_and_0(&tail).parse().ok()
-}
-
 /// Refreshes of the opponent list per points tag before trying a lower one (or giving up).
 const PVP_REFRESHES: u32 = 5;
 
@@ -364,29 +357,28 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             self.info("PvP: Player Match didn't open, skipping it");
             return self.chores_home();
         }
-        // what's left, counted down after each match: a lone "1" read as nothing (2026-12-21 run)
-        let mut known: Option<u32> = None;
-        for _ in 0..6 {
-            // only the number before the "/": the "5" after it read as "Ss" (Tesseract)
-            let read = match self.free_plays_digit()? {
-                Some(n) => Some(n),
-                None => plays_left(&self.text_slash("pvp_free_plays")?),
-            };
-            let plays = read.or(known);
-            if read.is_none() && known.is_some() {
-                self.debug(format!("PvP: free plays didn't read, counted {known:?}"));
+        for _ in 0..5 {
+            // the red dot on Play is there while free plays are left (gone at 0). The count itself
+            // read badly (a lone teal "1"), and right after the title the screen was still fading
+            // in from loading (2026-12-21 runs), so: a moment, then the dot, a few tries.
+            self.wait(1.5)?;
+            let mut dot = false;
+            for _ in 0..3 {
+                let r = self.rect("pvp_free_dot");
+                let c = self.frame()?.mean_rgb(r);
+                self.debug(format!("pvp_free_dot {c:?}"));
+                if c.r - c.g > 0.3 {
+                    dot = true;
+                    break;
+                }
+                self.wait(1.0)?;
             }
-            match plays {
-                Some(0) => {
-                    self.info("PvP: no free plays left");
-                    break;
-                }
-                None => {
-                    // never press Play without knowing it's a free one
-                    self.info("PvP: couldn't read the free plays left, stopping");
-                    break;
-                }
-                Some(n) => self.info(format!("PvP: {n} free plays left")),
+            if !dot {
+                self.info("PvP: no free plays left (no red dot on Play)");
+                break;
+            }
+            if let Some(n) = self.free_plays_digit()? {
+                self.info(format!("PvP: {n} free plays left"));
             }
             self.click_name("pvp_play")?;
             if !self.wait_for_title("opponent", 15)? {
@@ -405,7 +397,6 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 break;
             }
             self.click_name("pvp_prep_play")?;
-            known = plays.map(|n| n.saturating_sub(1));
             let won = self.pvp_battle()?;
             let verdict = match won {
                 Some(true) => "won",
@@ -600,14 +591,6 @@ mod tests {
         assert_eq!(first_number("5"), Some(5));
         assert_eq!(first_number("l0"), Some(10));
         assert_eq!(first_number(""), None);
-    }
-
-    #[test]
-    fn free_plays() {
-        assert_eq!(plays_left("availablefreeplays4/ss"), Some(4));
-        assert_eq!(plays_left("availablefreeplays0/5"), Some(0));
-        assert_eq!(plays_left("availablefreeplaysO/5"), None);
-        assert_eq!(plays_left("availablefreeplays"), None);
     }
 
     #[test]
