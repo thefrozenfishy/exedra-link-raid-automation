@@ -109,21 +109,18 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
 
         self.info("Daily chores: missions");
-        self.open_from_menu("missions_icon", "missions")?;
-        self.missions()?;
+        if self.open_from_hub("missions_icon", "missions")? {
+            self.missions()?;
+        }
 
         self.info("Daily chores: gift box");
-        if self.open_from_menu("gift_icon", "gift")? {
+        if self.open_from_hub("gift_icon", "gift")? {
             self.click_name("gift_claim_all")?;
             self.wait(2.0)?;
             self.continue_until_title("gift")?;
         }
 
-        // home
-        self.click_name("chores_menu")?;
-        self.wait(1.0)?;
-        self.click_name("home_icon")?;
-        self.wait(3.0)?;
+        self.chores_home()?;
         if c.then_crys_farming() {
             self.info("Daily chores done, going to crys farming");
             self.click_name("quests_button")?;
@@ -179,8 +176,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     fn continue_until_hub(&mut self) -> PResult<bool> {
         for _ in 0..CONTINUE_TAPS {
-            let hub = self.text("home_quests_box")?;
-            if hub.contains("ques") && hub.contains("party") {
+            if self.at_hub()? {
                 return Ok(true);
             }
             self.click_name("hub_continue")?;
@@ -189,10 +185,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(false)
     }
 
-    /// The menu (top right) and one of its icons; the icon opens a screen with this title.
-    fn open_from_menu(&mut self, icon: &str, title: &str) -> PResult<bool> {
-        self.click_name("chores_menu")?;
-        self.wait(1.0)?;
+    /// Back to the hub, then one of its top-bar icons (Missions, Gift Box), which opens a screen
+    /// with this title.
+    fn open_from_hub(&mut self, icon: &str, title: &str) -> PResult<bool> {
+        self.chores_home()?;
         self.click_name(icon)?;
         let ok = self.wait_for_title(title, 15)?;
         if !ok {
@@ -281,7 +277,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             self.click_name("skips_plus")?;
             self.wait(0.3)?;
         }
-        let n = first_number(&self.text("skips_count")?);
+        let n = self.lone_number("skips_count")?;
         if n != Some(KIOKU_SKIPS) {
             self.info(format!("Daily chores: skips show {n:?}, not {KIOKU_SKIPS}: cancelled"));
             self.click_name("chores_close")?;
@@ -428,13 +424,40 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.chores_home()
     }
 
-    /// Back to the hub from anywhere with the top bar (menu, home).
+    /// Back to the hub: the game's back (PC right click / Esc, Android back) until the hub
+    /// shows. The menu's Home icon was not reliable: right after a popup closed the menu tap went
+    /// to the popup's X, and "Home" then landed on the screen below (2026-12-21 run).
     fn chores_home(&mut self) -> PResult<()> {
-        self.click_name("chores_menu")?;
-        self.wait(1.0)?;
-        self.click_name("home_icon")?;
-        self.wait(3.0)?;
-        self.continue_until_hub().map(|_| ())
+        for _ in 0..8 {
+            if self.at_hub()? {
+                return Ok(());
+            }
+            let (x, y) = self.region_point("chores_continue");
+            self.act(Action::Back { x, y })?;
+            self.wait(2.0)?;
+        }
+        self.info("Daily chores: couldn't get back to the home screen");
+        Ok(())
+    }
+
+    fn at_hub(&mut self) -> PResult<bool> {
+        let hub = self.text("home_quests_box")?;
+        Ok(hub.contains("ques") && hub.contains("party"))
+    }
+
+    /// A number standing alone in a box ("Skips 5"): Windows OCR tends to read nothing there, so
+    /// the digit templates first (sure matches only), then OCR.
+    fn lone_number(&mut self, name: &str) -> PResult<Option<u32>> {
+        let r = self.rect(name);
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        let sure: String = d.glyphs.iter().filter(|(g, s)| g.is_some() && *s >= 0.8).map(|(g, _)| char::from(b'0' + g.unwrap())).collect();
+        self.debug(format!("{name} digits {sure:?} ({:?})", d.glyphs));
+        if let Ok(v) = sure.parse() {
+            return Ok(Some(v));
+        }
+        Ok(first_number(&self.text(name)?))
     }
 
     /// The first opponent with a wanted tag that isn't on the no-fight list: up to 5 refreshes
