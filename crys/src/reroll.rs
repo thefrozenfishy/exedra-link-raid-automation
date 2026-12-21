@@ -253,6 +253,15 @@ pub fn parse_slot(text: &str) -> Option<Rolled> {
     if !cur.is_empty() {
         nums.push(cur);
     }
+    // The top HP recovery roll (8%) doesn't fit its slot: the game cuts it to "Increases HP
+    // recovery amount by …" (2026-12-21 screenshot), the others fit. So cut off with no number
+    // is the 8%.
+    if effect == Effect::HpRecovery && nums.is_empty() {
+        let tail: String = t.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '…')).collect();
+        if tail.ends_with('…') || tail.ends_with("..") || tail.ends_with("by") {
+            return Some(Rolled { effect, tier: 10 });
+        }
+    }
     let raw = nums.last()?.trim_end_matches('.');
     let v: f32 = raw.parse().ok()?;
     let find = |v: f32| effect.tiers().find(|t| (t.2 - v).abs() < 1e-3).map(|t| t.1);
@@ -367,6 +376,11 @@ mod tests {
         assert_eq!(parse_slot("Increases Debuff RES by 8%."), r(Effect::DebuffRes, 10));
         assert_eq!(parse_slot("Increases debuff hit rate by 4.5%."), r(Effect::DebuffHit, 9));
         assert_eq!(parse_slot("Increases HP recovery amount by 2%."), r(Effect::HpRecovery, 4));
+        // the 8% is cut off by the game
+        assert_eq!(parse_slot("Increases HP recovery amount by …"), r(Effect::HpRecovery, 10));
+        assert_eq!(parse_slot("Increases HP recovery amount by ..."), r(Effect::HpRecovery, 10));
+        assert_eq!(parse_slot("Increases HP recovery amount by"), r(Effect::HpRecovery, 10));
+        assert_eq!(parse_slot("Increases HP recovery"), None);
         assert_eq!(parse_slot("Increases break effect by 12%."), r(Effect::BreakEffect, 10));
         assert_eq!(parse_slot("???"), None);
         assert_eq!(parse_slot("Increases critical rate by 7%."), None);
