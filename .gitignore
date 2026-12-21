@@ -7,6 +7,8 @@ dist
 daily_reward
 friends.txt
 hates.txt
+pvp_no_fight.txt
+pvp_log.txt
 ex_drops
 gold_drops
 /test*
