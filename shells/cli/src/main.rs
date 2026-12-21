@@ -360,6 +360,14 @@ impl Platform for Shell {
         http_get(url)
     }
 
+    fn load_text(&mut self, name: &str) -> Option<String> {
+        std::fs::read_to_string(name).ok()
+    }
+
+    fn save_text(&mut self, name: &str, text: &str) -> PResult<()> {
+        std::fs::write(name, text).map_err(|e| perr(format!("can't write {name}: {e}")))
+    }
+
     /// v1: `subprocess.run([exe, "--auto", "--filename", name], check=True)`. The crys reader is
     /// part of this exe now (`crys --auto ...`); the old `crys_reader_exe_name` setting is ignored.
     fn run_crys_reader(&mut self, _exe: &str, name: &str) -> PResult<()> {

@@ -373,6 +373,22 @@ class MainActivity : Activity() {
             field(f, cur)
         }
         if (pg.getBoolean("lists")) listsUi()
+        if (pg.optBoolean("pvp_list")) pvpListUi()
+    }
+
+    /** The PvP no-fight list (pvp_no_fight.txt in the app's storage; the bot adds players it lost to). */
+    private fun LinearLayout.pvpListUi() {
+        val text = Store.pvpAvoid(this@MainActivity)
+        addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
+        val head = Look.text(this@MainActivity, p, "PvP no-fight list (${Store.nameCount(text)} names)", 14f, p.text, bold = true)
+        addView(head)
+        addView(Look.text(this@MainActivity, p, "One player name per line: never picked as a PvP opponent. Players it loses to are added here.", 12f, p.muted))
+        val e = edit(text, multiLine = true)
+        onChange(e) { t ->
+            Store.setPvpAvoid(this@MainActivity, t)
+            head.text = "PvP no-fight list (${Store.nameCount(t)} names)"
+        }
+        addView(e)
     }
 
     private fun LinearLayout.field(f: JSONObject, cur: String) {

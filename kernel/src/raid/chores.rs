@@ -6,9 +6,11 @@
 //! 2. Bulk Skip (the hub's skip icon): every event quest with skips left, then its results
 //! 3. Upgrade Quests (optional): QP from Magical Cubes, never more than the cubes you have, so no
 //!    Magica Stones are spent; then 5 skips of the Kioku quest at its current (top) rank (50 QP)
-//! 4. Missions: Claim All on every tab, Daily again last ("clear all daily missions"), Monthly
-//! 5. Gift Box: Claim All
-//! 6. back to the hub, then link raid (the normal hub step) or crys farming
+//! 4. PvP (optional): the free Player Match plays, against opponents with the chosen points tag
+//!    and not on the no-fight list (pvp.rs below)
+//! 5. Missions: Claim All on every tab, Daily again last ("clear all daily missions"), Monthly
+//! 6. Gift Box: Claim All
+//! 7. back to the hub, then link raid (the normal hub step) or crys farming
 //!
 //! It only starts when the bot saw the login rewards (they only come at a reset), and at most once
 //! per game day, so the kioku EXP isn't bought again on a restart or a "return to title".
@@ -17,6 +19,8 @@
 //! (with a log line) when that screen doesn't show: a missed tap then costs a step, not a misclick.
 
 use super::*;
+use crate::form::{PVP_LOG_FILE, PVP_NO_FIGHT_FILE};
+use crate::names::{normalize_list_name, parse_name_list};
 
 /// The game day turns at 20:00 UTC (the missions say "Updates daily at 21:00" in CET).
 const RESET_UTC_HOUR: i64 = 20;
@@ -95,6 +99,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             } else {
                 self.info("Daily chores: Upgrade Quests didn't open, skipping QP and kioku EXP");
             }
+        }
+
+        if c.pvp {
+            self.info("Daily chores: PvP");
+            // from the hub (Upgrade Quests has no Player Match button)
+            self.chores_home()?;
+            self.pvp()?;
         }
 
         self.info("Daily chores: missions");
@@ -309,6 +320,201 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     }
 }
 
+/// "availablefreeplays4/5" -> 4: the digits right before the "/".
+pub fn plays_left(t: &str) -> Option<u32> {
+    let (a, _) = t.split_once('/')?;
+    let tail: String = a.chars().rev().take_while(|c| c.is_ascii_digit() || matches!(c, 'o' | 'l' | 'i')).collect::<Vec<_>>().into_iter().rev().collect();
+    normalize_1_and_0(&tail).parse().ok()
+}
+
+/// Refreshes of the opponent list per points tag before trying a lower one (or giving up).
+const PVP_REFRESHES: u32 = 5;
+
+/// "+135 points upon win" as read -> 135 (only the three tags there are).
+pub fn tag_points(t: &str) -> Option<u32> {
+    let head = t.split("point").next().unwrap_or(t);
+    let d: String = normalize_1_and_0(head).chars().filter(|c| c.is_ascii_digit()).collect();
+    d.parse().ok().filter(|p| [135, 90, 45].contains(p))
+}
+
+/// The tag by its colour, when its text doesn't read: red 135, grey 90, teal 45 (PC 2026-12-21:
+/// red (0.77, 0.42, 0.45), grey (0.50, 0.48, 0.43), teal (0.31, 0.43, 0.44)).
+pub fn tag_points_by_colour(c: Rgb) -> Option<u32> {
+    if c.r > c.g + 0.2 && c.r > c.b + 0.2 {
+        Some(135)
+    } else if c.g > c.r + 0.06 && c.b > c.r + 0.06 {
+        Some(45)
+    } else if (c.r - c.g).abs() < 0.06 && c.r > 0.35 {
+        Some(90)
+    } else {
+        None
+    }
+}
+
+impl<'a, P: Platform> RaidBot<'a, P> {
+    /// The day's free PvP plays from the hub, then back home. Stops (to finish by hand) when no
+    /// free plays are left, or no allowed opponent shows.
+    fn pvp(&mut self) -> PResult<()> {
+        let c = self.s.chores.clone();
+        let tiers = c.pvp_tiers();
+        let mut no_fight = parse_name_list(&self.p.load_text(PVP_NO_FIGHT_FILE).unwrap_or_default());
+        self.info(format!("PvP: opponents worth {tiers:?}, {} players on the no-fight list", no_fight.len()));
+        self.click_name("hub_player_match")?;
+        if !self.wait_for_title("match", 15)? {
+            self.info("PvP: Player Match didn't open, skipping it");
+            return self.chores_home();
+        }
+        for _ in 0..6 {
+            // only the number before the "/": the "5" after it read as "Ss" (Tesseract)
+            let plays = plays_left(&self.text_slash("pvp_free_plays")?);
+            match plays {
+                Some(0) => {
+                    self.info("PvP: no free plays left");
+                    break;
+                }
+                None => {
+                    // never press Play without knowing it's a free one
+                    self.info("PvP: couldn't read the free plays left, stopping");
+                    break;
+                }
+                Some(n) => self.info(format!("PvP: {n} free plays left")),
+            }
+            self.click_name("pvp_play")?;
+            if !self.wait_for_title("opponent", 15)? {
+                self.info("PvP: the opponent list didn't open, stopping");
+                break;
+            }
+            let Some((row, name, points)) = self.pick_opponent(&tiers, &no_fight)? else {
+                self.info("PvP: no opponent to fight (no-fight list), leaving the rest to play yourself");
+                break;
+            };
+            self.info(format!("PvP: fighting {name} (+{points})"));
+            let (x, y) = self.row("pvp_row_play", row).center();
+            self.act(Action::Tap { x, y })?;
+            if !self.wait_for_title("prep", 15)? {
+                self.info("PvP: Battle Prep didn't open, stopping");
+                break;
+            }
+            self.click_name("pvp_prep_play")?;
+            let won = self.pvp_battle()?;
+            let verdict = match won {
+                Some(true) => "won",
+                Some(false) => "lost",
+                None => "result not read",
+            };
+            self.info(format!("PvP: {verdict} against {name}"));
+            if c.pvp_avoid_losses {
+                let t = stamp(self.p.now_ms());
+                let mut log = self.p.load_text(PVP_LOG_FILE).unwrap_or_default();
+                log.push_str(&format!("{t}\t{name}\t+{points}\t{verdict}\n"));
+                self.p.save_text(PVP_LOG_FILE, &log)?;
+                if won == Some(false) && !is_close_name(&normalize_list_name(&name), &no_fight) {
+                    let mut text = self.p.load_text(PVP_NO_FIGHT_FILE).unwrap_or_default();
+                    if !text.is_empty() && !text.ends_with('\n') {
+                        text.push('\n');
+                    }
+                    text.push_str(&name);
+                    text.push('\n');
+                    self.p.save_text(PVP_NO_FIGHT_FILE, &text)?;
+                    no_fight = parse_name_list(&text);
+                    self.info(format!("PvP: {name} added to the no-fight list"));
+                }
+            }
+            if !self.continue_until_title("match")? {
+                break;
+            }
+            self.wait(1.0)?;
+        }
+        self.chores_home()
+    }
+
+    /// Back to the hub from anywhere with the top bar (menu, home).
+    fn chores_home(&mut self) -> PResult<()> {
+        self.click_name("chores_menu")?;
+        self.wait(1.0)?;
+        self.click_name("home_icon")?;
+        self.wait(3.0)?;
+        self.continue_until_hub().map(|_| ())
+    }
+
+    /// The first opponent with a wanted tag that isn't on the no-fight list: up to 5 refreshes
+    /// per tag, best tag first. Returns (row, name as read, points).
+    fn pick_opponent(&mut self, tiers: &[u32], no_fight: &[String]) -> PResult<Option<(u32, String, u32)>> {
+        for &tier in tiers {
+            for refresh in 0..=PVP_REFRESHES {
+                // the list opens at its top; make sure after a refresh too
+                let (x, y) = self.region_point("pvp_list");
+                self.act(Action::Scroll { x, y, notches: -10, to_end: true })?;
+                self.wait(1.0)?;
+                for i in 0..3 {
+                    let r = self.row("pvp_tag", i);
+                    let tag = self.text_rect(r, &format!("pvp_tag_{i}"), false, None)?;
+                    let colour = self.frame()?.mean_rgb(r);
+                    let points = tag_points(&tag).or_else(|| tag_points_by_colour(colour));
+                    let name = self.raw_text_rect(self.row("pvp_name", i), &format!("pvp_name_{i}"))?;
+                    let key = normalize_list_name(&name);
+                    self.debug(format!("PvP opponent {i}: {name:?} +{points:?}"));
+                    if points != Some(tier) || key.chars().count() < 3 {
+                        continue;
+                    }
+                    if is_close_name(&key, no_fight) {
+                        self.debug(format!("PvP: {name} is on the no-fight list"));
+                        continue;
+                    }
+                    return Ok(Some((i, name, tier)));
+                }
+                if refresh < PVP_REFRESHES {
+                    self.click_name("pvp_update")?;
+                    self.wait(3.0)?;
+                }
+            }
+            self.info(format!("PvP: no allowed +{tier} opponent after {PVP_REFRESHES} refreshes"));
+        }
+        Ok(None)
+    }
+
+    /// From Battle Prep's Play: SKIP once the battle is up (and OK its dialog), then read the
+    /// result. None if no WIN / LOSE showed within 90 s.
+    fn pvp_battle(&mut self) -> PResult<Option<bool>> {
+        let mut skipped = false;
+        for i in 0..90 {
+            self.wait(1.0)?;
+            let r = self.text("pvp_result")?;
+            if r.contains("win") {
+                return Ok(Some(true));
+            }
+            if r.contains("lose") || r.contains("lost") || r.contains("defeat") {
+                return Ok(Some(false));
+            }
+            if self.text("pvp_skip_title")?.contains("skip") {
+                self.click_name("pvp_skip_ok")?;
+                skipped = true;
+                continue;
+            }
+            // no tapping once skipped: on the result screen a tap moves on before it's read
+            if !skipped && i % 2 == 1 {
+                self.click_name("pvp_skip")?;
+            }
+        }
+        Ok(None)
+    }
+
+    /// A read as the game shows it (trimmed, one line), for names kept in files.
+    fn raw_text_rect(&mut self, r: PxRect, tag: &str) -> PResult<String> {
+        let layout = self.layout;
+        let img = imgops::crop_for_ocr(self.frame()?, &layout, r, 2);
+        let g = imgops::to_gray(&img);
+        let raw = self.p.ocr(&imgops::gray_to_frame(&g), &OcrRequest::block())?;
+        let t = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.debug(format!("{tag} > {raw:?}"));
+        Ok(t)
+    }
+
+    fn region_point(&self, name: &str) -> (f32, f32) {
+        self.regions.tap_point(&self.layout, name).unwrap_or_else(|e| panic!("unknown region {}", e.0))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,5 +536,25 @@ mod tests {
         assert_eq!(first_number("5"), Some(5));
         assert_eq!(first_number("l0"), Some(10));
         assert_eq!(first_number(""), None);
+    }
+
+    #[test]
+    fn free_plays() {
+        assert_eq!(plays_left("availablefreeplays4/ss"), Some(4));
+        assert_eq!(plays_left("availablefreeplays0/5"), Some(0));
+        assert_eq!(plays_left("availablefreeplaysO/5"), None);
+        assert_eq!(plays_left("availablefreeplays"), None);
+    }
+
+    #[test]
+    fn pvp_tags() {
+        assert_eq!(tag_points("135pointsuponwin"), Some(135));
+        assert_eq!(tag_points("9opointsuponwin"), Some(90));
+        assert_eq!(tag_points("45pointsuponw1n"), Some(45));
+        assert_eq!(tag_points("pointsuponwin"), None);
+        let rgb = |r, g, b| Rgb { r, g, b };
+        assert_eq!(tag_points_by_colour(rgb(0.77, 0.42, 0.45)), Some(135));
+        assert_eq!(tag_points_by_colour(rgb(0.50, 0.48, 0.43)), Some(90));
+        assert_eq!(tag_points_by_colour(rgb(0.31, 0.43, 0.44)), Some(45));
     }
 }

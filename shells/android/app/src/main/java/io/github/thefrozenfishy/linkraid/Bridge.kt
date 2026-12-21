@@ -256,6 +256,17 @@ class Bridge(
         }
     }
 
+    /** A text file in the app's storage (the PvP no-fight list and log), null if missing. */
+    fun loadText(name: String): String? = try {
+        java.io.File(service.filesDir, name).let { if (it.exists()) it.readText() else null }
+    } catch (e: Exception) {
+        null
+    }
+
+    fun saveText(name: String, text: String) {
+        Store.write(java.io.File(service.filesDir, name), text)
+    }
+
     fun httpGet(url: String): String? = try {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000

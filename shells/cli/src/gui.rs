@@ -215,6 +215,8 @@ pub struct App {
     typed: HashMap<String, String>,
     friends: String,
     hates: String,
+    /// the PvP no-fight list (the bot adds players it lost to while it runs)
+    pvp_no_fight: String,
     community: Arc<Mutex<Option<usize>>>,
     saved: Saved,
     size: Vec2,
@@ -283,6 +285,7 @@ impl App {
             typed: HashMap::new(),
             friends: read("friends.txt"),
             hates: read("hates.txt"),
+            pvp_no_fight: read(form::PVP_NO_FIGHT_FILE),
             community,
             // back where it was last (matters when switching here from the crys reader)
             move_to: saved.app,
@@ -623,6 +626,29 @@ impl App {
             ui.add_space(6.0);
             self.lists_ui(ui);
         }
+        if page == Page::Chores {
+            ui.add_space(6.0);
+            self.pvp_list_ui(ui);
+        }
+    }
+
+    fn pvp_list_ui(&mut self, ui: &mut egui::Ui) {
+        card(ui, |ui| {
+            let file = form::PVP_NO_FIGHT_FILE;
+            ui.label(RichText::new(format!("PvP no-fight list ({file})")).size(14.0));
+            ui.label(RichText::new("One player name per line: never picked as a PvP opponent. Players it loses to are added here while it runs (see pvp_log.txt).").color(MUTED).size(12.0));
+            let r = ui.add(egui::TextEdit::multiline(&mut self.pvp_no_fight).id_salt(file).desired_rows(6).desired_width(f32::INFINITY));
+            if r.changed() {
+                let _ = std::fs::write(file, self.pvp_no_fight.as_str());
+            } else if !r.has_focus() {
+                // the bot may have added names since: show the file as it is now
+                if let Ok(t) = std::fs::read_to_string(file) {
+                    self.pvp_no_fight = t;
+                }
+            }
+            let n = lra_kernel::names::parse_name_list(&self.pvp_no_fight).len();
+            ui.label(RichText::new(format!("{n} names")).color(MUTED).size(12.0));
+        });
     }
 
     fn lists_ui(&mut self, ui: &mut egui::Ui) {

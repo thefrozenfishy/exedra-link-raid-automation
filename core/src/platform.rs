@@ -115,6 +115,17 @@ pub trait Platform {
     /// HTTP GET for the boss schedule / community list. None if offline.
     fn http_get(&mut self, url: &str) -> Option<String>;
 
+    /// A small text file the user can edit too (the PvP no-fight list, the PvP log): PC keeps it
+    /// next to the exe, Android in the app's storage. None if it doesn't exist (or can't be kept).
+    fn load_text(&mut self, _name: &str) -> Option<String> {
+        None
+    }
+
+    /// Write such a file (whole content).
+    fn save_text(&mut self, _name: &str, _text: &str) -> PResult<()> {
+        Ok(())
+    }
+
     /// Run the crys reader on the open Stock screen and wait for it (v1 `run_crys_reader`):
     /// PC starts `<exe> --auto --filename <name>`. Default: not available on this platform.
     fn run_crys_reader(&mut self, _exe: &str, _name: &str) -> PResult<()> {

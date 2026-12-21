@@ -659,3 +659,67 @@ mobile_dy = 22
 point = [0.87, 0.9]
 ax = 1.0
 mobile_dy = 22
+
+# ---- PvP (Player Match) in the daily chores, measured on a PC 1024x576 recording (2026-12-21).
+# Phone positions not checked yet.
+
+# hub: Player Match in the bottom bar (second from the left)
+[hub_player_match]
+point = [0.225, 0.86]
+ax = 0.0
+
+# Player Match: "Available Free Plays: 4 / 5" over the Play button, right panel
+[pvp_free_plays]
+rect = [0.66, 0.835, 0.84, 0.88]
+ax = 1.0
+
+[pvp_play]
+point = [0.748, 0.905]
+ax = 1.0
+mobile_dy = 22
+
+# Opponent Selection: three opponents, top of the list. The "+135 points upon win" tag (red 135,
+# grey 90, teal 45), the name, the Play button.
+[pvp_tag]
+rect = [0.175, 0.15, 0.33, 0.178]
+step_y = 0.2025
+count = 3
+
+[pvp_name]
+rect = [0.265, 0.18, 0.52, 0.23]
+step_y = 0.2025
+count = 3
+
+[pvp_row_play]
+point = [0.747, 0.2]
+step_y = 0.2025
+count = 3
+
+# the opponent list, to scroll it back to its top
+[pvp_list]
+point = [0.5, 0.4]
+
+[pvp_update]
+point = [0.455, 0.103]
+
+# Battle Prep: Play
+[pvp_prep_play]
+point = [0.5, 0.89]
+mobile_dy = 22
+
+# in battle: SKIP (top right; the speed and pause buttons are right of it), its dialog
+[pvp_skip]
+point = [0.805, 0.065]
+ax = 1.0
+
+[pvp_skip_title]
+rect = [0.4, 0.1, 0.6, 0.155]
+
+[pvp_skip_ok]
+point = [0.62, 0.81]
+mobile_dy = 14
+
+# the result's big "WIN" / "LOSE", top right
+[pvp_result]
+rect = [0.6, 0.0, 0.85, 0.16]
+ax = 1.0

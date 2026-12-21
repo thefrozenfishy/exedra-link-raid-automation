@@ -77,6 +77,11 @@ impl Page {
 
 pub const BOSSES: &[&str] = &["Sandbox", "Wheel", "Spindle", "Horse", "AI", "Kumo", "Walpy", "Yagi", "Birdcage", "Darkness", "Dessert"];
 pub const AFTER_CHORES: &[&str] = &["Link raid", "Crys farming"];
+pub const PVP_TARGETS: &[&str] = &["135", "90", "45"];
+/// The PvP no-fight list, a text file like friends.txt (shown on the Daily chores page).
+pub const PVP_NO_FIGHT_FILE: &str = "pvp_no_fight.txt";
+/// One line per PvP match: time, opponent, points tag, won / lost.
+pub const PVP_LOG_FILE: &str = "pvp_log.txt";
 pub const ELEMENTS: &[&str] = &["flame", "aqua", "forest", "light", "dark", "void"];
 
 const TEAM_NOTE: &str = "Must match a team name you have. Capitalised words without numbers read best.";
@@ -121,6 +126,10 @@ pub const FIELDS: &[Field] = &[
     fn_(Page::Chores, "chores", "kioku_exp_qp", "Spend 50 QP on kioku EXP", "5 skips of the Kioku upgrade quest.", Kind::Bool, "daily_chores"),
     fn_(Page::Chores, "chores", "qp_cubes", "Max out QP with cubes", "Adds today's QP with Magical Cubes, only as many as you have: never with Magica Stones.", Kind::Bool, "daily_chores"),
     fn_(Page::Chores, "chores", "after_chores", "Then go to", "What to farm after the chores.", Kind::Choice(AFTER_CHORES), "daily_chores"),
+    fn_(Page::Chores, "chores", "pvp", "Play the 5 free PvP matches", "Player Match, before the missions are claimed. Off: play them yourself.", Kind::Bool, "daily_chores"),
+    fn_(Page::Chores, "chores", "pvp_target", "PvP opponents worth", "Picks an opponent with this \"+N points upon win\" tag.", Kind::Choice(PVP_TARGETS), "pvp"),
+    fn_(Page::Chores, "chores", "pvp_lower", "Go lower when stuck", "No allowed opponent at that tag after 5 refreshes: try the next lower one. Off: stop, and play the rest yourself.", Kind::Bool, "pvp"),
+    fn_(Page::Chores, "chores", "pvp_avoid_losses", "Avoid players it lost to", "Logs every match in pvp_log.txt and adds players it lost to to the no-fight list.", Kind::Bool, "pvp"),
     // Other
     f(Page::Other, "general", "sleep_multiplier", "Speed", "Raise it if your PC or phone is slow and loading screens take longer than the tool waits.", Kind::Speed),
     f(Page::Other, "general", "continue_past_new_day", "Continue past the daily reset", "Clicks through the reset and login rewards and goes back to farming.", Kind::Bool),

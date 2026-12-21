@@ -262,6 +262,34 @@ impl<'a> Platform for Android<'a> {
         Ok(self.layout)
     }
 
+    fn load_text(&mut self, name: &str) -> Option<String> {
+        let bridge = &self.bridge;
+        let r = self.env.with_local_frame(4, |env| -> JResult<Option<String>> {
+            let n = env.new_string(name)?;
+            let v = env.call_method(bridge, "loadText", "(Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(&n)])?.l()?;
+            if v.is_null() {
+                return Ok(None);
+            }
+            let s: String = env.get_string(&JString::from(v))?.into();
+            Ok(Some(s))
+        });
+        if self.env.exception_check().unwrap_or(false) {
+            let _ = self.env.exception_clear();
+        }
+        r.ok().flatten()
+    }
+
+    fn save_text(&mut self, name: &str, text: &str) -> PResult<()> {
+        let bridge = &self.bridge;
+        let r = self.env.with_local_frame(4, |env| -> JResult<()> {
+            let n = env.new_string(name)?;
+            let t = env.new_string(text)?;
+            env.call_method(bridge, "saveText", "(Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(&n), JValue::Object(&t)])?;
+            Ok(())
+        });
+        r.map_err(|e| self.jerr(e))
+    }
+
     fn http_get(&mut self, url: &str) -> Option<String> {
         let bridge = &self.bridge;
         let r = self.env.with_local_frame(4, |env| -> JResult<Option<String>> {
@@ -429,6 +457,7 @@ pub fn form_json() -> Value {
                 "intro": p.intro(),
                 "teams": *p == Page::Teams,
                 "lists": *p == Page::Joining,
+                "pvp_list": *p == Page::Chores,
                 "fields": fields,
             })
         })

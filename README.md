@@ -100,6 +100,14 @@ rewards), it does the daily chores from the home screen, then goes back to farmi
 * **Max out QP with cubes**: adds today's QP with Magical Cubes, only as many as you have, so it
   never spends Magica Stones;
 * **Spend 50 QP on kioku EXP**: 5 skips of the Kioku upgrade quest;
+* **Play the 5 free PvP matches** (off by default): in Player Match, picks an opponent whose
+  "+N points upon win" tag matches **PvP opponents worth** (135, 90 or 45) and who isn't on the
+  **PvP no-fight list** (`pvp_no_fight.txt`, one name per line, edited on the same page), skips
+  the battle and reads the result. It refreshes the opponents up to 5 times per tag; with **Go
+  lower when stuck** it then tries the next lower tag, otherwise it stops and leaves the rest of
+  the plays to you. It only ever presses Play while free plays are left. With **Avoid players it
+  lost to** (on by default) every match goes into `pvp_log.txt` and players it lost to are added
+  to the no-fight list;
 * claims every mission tab (Daily, Weekly, Challenges, Limited Time, Union, Link Raid, then Daily
   again for "clear all daily missions"), the Monthly Missions and the gift box;
 * **Then go to**: link raid (as after any reset) or crys farming.

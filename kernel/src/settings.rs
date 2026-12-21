@@ -99,15 +99,40 @@ pub struct Chores {
     pub qp_cubes: bool,
     /// "Link raid" or "Crys farming"
     pub after_chores: String,
+    /// the day's free PvP plays (Player Match)
+    pub pvp: bool,
+    /// "135", "90" or "45": the opponents' points tag to look for
+    pub pvp_target: String,
+    /// no allowed opponent at the target (after 5 refreshes): try the next lower tag, else stop
+    pub pvp_lower: bool,
+    /// note each result in pvp_log.txt and add players it lost to to the no-fight list
+    pub pvp_avoid_losses: bool,
 }
 
 impl Default for Chores {
     fn default() -> Self {
-        Chores { daily_chores: false, kioku_exp_qp: true, qp_cubes: true, after_chores: "Link raid".into() }
+        Chores {
+            daily_chores: false,
+            kioku_exp_qp: true,
+            qp_cubes: true,
+            after_chores: "Link raid".into(),
+            pvp: false,
+            pvp_target: "135".into(),
+            pvp_lower: true,
+            pvp_avoid_losses: true,
+        }
     }
 }
 
 impl Chores {
+    /// The points tags to try, best first: the target, then lower ones if allowed.
+    pub fn pvp_tiers(&self) -> Vec<u32> {
+        let t: u32 = self.pvp_target.trim().parse().unwrap_or(135);
+        let all = [135u32, 90, 45];
+        let from = all.iter().position(|&x| x == t).unwrap_or(0);
+        if self.pvp_lower { all[from..].to_vec() } else { vec![all[from]] }
+    }
+
     pub fn then_crys_farming(&self) -> bool {
         self.after_chores.replace(' ', "").eq_ignore_ascii_case("crysfarming")
     }
@@ -299,6 +324,10 @@ impl Settings {
             ("chores", "kioku_exp_qp") => self.chores.kioku_exp_qp = b(&v)?,
             ("chores", "qp_cubes") => self.chores.qp_cubes = b(&v)?,
             ("chores", "after_chores") => self.chores.after_chores = v,
+            ("chores", "pvp") => self.chores.pvp = b(&v)?,
+            ("chores", "pvp_target") => self.chores.pvp_target = v,
+            ("chores", "pvp_lower") => self.chores.pvp_lower = b(&v)?,
+            ("chores", "pvp_avoid_losses") => self.chores.pvp_avoid_losses = b(&v)?,
             _ => {} // [crisis] (removed from the game), [tff]/[test] dev flags and unknown keys
         }
         Ok(())
@@ -405,6 +434,10 @@ pub fn complete_legacy_ini(src: &str) -> String {
                 ("kioku_exp_qp", b(d.chores.kioku_exp_qp)),
                 ("qp_cubes", b(d.chores.qp_cubes)),
                 ("after_chores", d.chores.after_chores.clone()),
+                ("pvp", b(d.chores.pvp)),
+                ("pvp_target", d.chores.pvp_target.clone()),
+                ("pvp_lower", b(d.chores.pvp_lower)),
+                ("pvp_avoid_losses", b(d.chores.pvp_avoid_losses)),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))

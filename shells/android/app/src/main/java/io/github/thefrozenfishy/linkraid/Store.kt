@@ -32,6 +32,10 @@ object Store {
     fun setFriends(ctx: Context, t: String) = write(file(ctx, "friends.txt"), t)
     fun hates(ctx: Context): String = file(ctx, "hates.txt").let { if (it.exists()) it.readText() else "" }
     fun setHates(ctx: Context, t: String) = write(file(ctx, "hates.txt"), t)
+    /** The PvP no-fight list (the bot adds players it lost to). */
+    fun pvpAvoid(ctx: Context): String = file(ctx, PVP_AVOID).let { if (it.exists()) it.readText() else "" }
+    fun setPvpAvoid(ctx: Context, t: String) = write(file(ctx, PVP_AVOID), t)
+    const val PVP_AVOID = "pvp_no_fight.txt"
 
     /** Player names in a friends/hates text (one per line, blank lines and # comments skipped). */
     fun nameCount(t: String): Int = t.lines().count { it.isNotBlank() && !it.trimStart().startsWith("#") }
