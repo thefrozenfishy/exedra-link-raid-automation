@@ -1,7 +1,7 @@
 //! Which screen the bot thinks a saved screenshot is (`RaidBot::current_state`), with Tesseract
 //! standing in for Windows OCR / ML Kit: a dev helper for Linux, where neither exists (the apps
 //! never use Tesseract; on Windows use `link_raid_automation state --phone --image shot.png --debug`).
-//!   cargo run -p lra-kernel --example state_image -- shot.png [--phone] [--safe 110]
+//!   cargo run -p lra-kernel --example state_image -- shot.png [--phone] [--safe 110] [--join-level]
 //! Needs `tesseract` on PATH. Every OCR read is printed (region crop -> text).
 use lra_kernel::layout::{Layout, Platform as Os};
 use lra_kernel::platform::{Action, LogLevel, OcrRequest, PResult, Platform};
@@ -41,7 +41,7 @@ impl Platform for Shot {
         1_795_000_000_000
     }
     fn log(&mut self, l: LogLevel, m: &str) {
-        if l != LogLevel::Debug || m.contains(" > ") || m.starts_with("For ") {
+        if l != LogLevel::Debug || m.contains(" > ") || m.starts_with("For ") || m.starts_with("eligible") {
             println!("  {m}");
         }
     }
@@ -65,6 +65,10 @@ fn main() {
     let layout = Layout::new(w, h, if phone { Os::Mobile } else { Os::Pc }).with_safe_area(safe, safe);
     let mut p = Shot { frame: Frame::new(w, h, img.into_raw()), layout };
     let mut bot = RaidBot::new(&mut p, lra_kernel::regions::builtin(), Settings::default(), Lists::default(), vec![], "test").unwrap();
+    if a.iter().any(|x| x == "--join-level") {
+        println!("=> level {:?}", bot.join_level().unwrap());
+        return;
+    }
     let s = bot.current_state().unwrap();
     println!("=> {}", state_name(s));
 }

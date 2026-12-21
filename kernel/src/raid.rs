@@ -675,27 +675,32 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     }
 
     /// v1 `find_coords_for_eligable_difficulty`: is the top battle on the join list one to join?
-    fn eligible_join(&mut self) -> PResult<bool> {
+    /// The selected battle's level on the join screen (the "Lvl. N" box of the right panel), None
+    /// when it doesn't read. Its colour band narrows the levels it can be (diff_range).
+    pub fn join_level(&mut self) -> PResult<Option<u8>> {
         let eligible = self.diff_range("join_lvl")?;
         let wl = format!("LvlEX{}", Self::whitelist_for(&eligible, "ilI"));
         self.debug(format!("eligible NRs {wl}"));
         let lvl_text = normalize_1_and_0(&self.text_ex("join_lvl", false, Some(&wl))?);
-        let lvl: u8 = if lvl_text.contains("ex") {
+        if lvl_text.contains("ex") {
             // EX has its own black box with white text, not one of the colour bands
             self.current_diff_range = vec![EX_DIFF];
-            EX_DIFF
-        } else {
-            let t = lvl_text.strip_prefix("1v1").unwrap_or(&lvl_text);
-            let t = t.strip_prefix('.').unwrap_or(t);
-            let Ok(mut lvl) = t.parse::<u8>() else { return Ok(false) };
-            if !eligible.contains(&lvl) && eligible.contains(&(lvl + 10)) {
-                lvl += 10;
-            }
-            if !eligible.contains(&lvl) && lvl >= 10 && eligible.contains(&(lvl - 10)) {
-                lvl -= 10;
-            }
-            lvl
-        };
+            return Ok(Some(EX_DIFF));
+        }
+        let t = lvl_text.strip_prefix("1v1").unwrap_or(&lvl_text);
+        let t = t.strip_prefix('.').unwrap_or(t);
+        let Ok(mut lvl) = t.parse::<u8>() else { return Ok(None) };
+        if !eligible.contains(&lvl) && eligible.contains(&(lvl + 10)) {
+            lvl += 10;
+        }
+        if !eligible.contains(&lvl) && lvl >= 10 && eligible.contains(&(lvl - 10)) {
+            lvl -= 10;
+        }
+        Ok(Some(lvl))
+    }
+
+    fn eligible_join(&mut self) -> PResult<bool> {
+        let Some(lvl) = self.join_level()? else { return Ok(false) };
         self.debug(format!("Found lvl {lvl}"));
         if self.r.join_max_difficulty < lvl && !self.r.levels_to_find.contains(&lvl) {
             return Ok(false);
