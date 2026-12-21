@@ -532,6 +532,11 @@ point = [0.5, 0.3]
 point = [0.957, 0.047]
 ax = 1.0
 
+# the back arrow at the top left of Upgrade Quests, Player Match, Missions, Gift Box...
+[chores_back_arrow]
+point = [0.033, 0.047]
+ax = 0.0
+
 # the menu button itself (menu_button taps below it, fine on the link raid screens)
 [chores_menu]
 point = [0.95, 0.047]

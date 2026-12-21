@@ -424,16 +424,22 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.chores_home()
     }
 
-    /// Back to the hub: the game's back (PC right click / Esc, Android back) until the hub
-    /// shows. The menu's Home icon was not reliable: right after a popup closed the menu tap went
-    /// to the popup's X, and "Home" then landed on the screen below (2026-12-21 run).
+    /// Back to the hub: the back arrow at the top left of every screen on the way (Upgrade
+    /// Quests, Player Match, Missions, Gift Box; a tap there also closes a popup over them), and
+    /// every other try the game's back too (Android back; PC right click), until the hub shows.
+    /// The menu's Home icon was not reliable: right after a popup closed the menu tap went to the
+    /// popup's X (2026-12-21 run), and a right click alone didn't leave Upgrade Quests on PC.
     fn chores_home(&mut self) -> PResult<()> {
-        for _ in 0..8 {
+        for i in 0..10 {
             if self.at_hub()? {
                 return Ok(());
             }
-            let (x, y) = self.region_point("chores_continue");
-            self.act(Action::Back { x, y })?;
+            if i % 2 == 0 {
+                self.click_name("chores_back_arrow")?;
+            } else {
+                let (x, y) = self.region_point("chores_continue");
+                self.act(Action::Back { x, y })?;
+            }
             self.wait(2.0)?;
         }
         self.info("Daily chores: couldn't get back to the home screen");
