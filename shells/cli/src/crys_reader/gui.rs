@@ -410,7 +410,7 @@ impl App {
     fn setup_ui(&mut self, ui: &mut egui::Ui) {
         // the tools as tabs, as on the link raid app: its bot, and the two crys tools on this panel
         ui.horizontal(|ui| {
-            if ui.selectable_label(false, "LR player").on_hover_text("Plays link raid and farms crys for you").clicked() {
+            if ui.selectable_label(false, "Autoplayer").on_hover_text("Plays link raid, farms crys and does your daily chores for you").clicked() {
                 self.switch = true;
             }
             for (label, reroll) in [("Read crys", false), ("Reroll crys", true)] {

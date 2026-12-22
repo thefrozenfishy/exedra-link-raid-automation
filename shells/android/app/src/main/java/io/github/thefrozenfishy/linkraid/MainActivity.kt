@@ -173,7 +173,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ the page
 
     /** The three tools, as a phone app's bottom nav bar: Link Raid, Crys Reader, Reroller. */
-    private enum class Tab(val label: String, val icon: String) { RAID("Link Raid", "⚔"), READ("Crys Reader", "◆"), REROLL("Reroller", "↻") }
+    private enum class Tab(val label: String, val icon: String) { RAID("Autoplayer", "⚔"), READ("Crys Reader", "◆"), REROLL("Reroller", "↻") }
 
     private fun currentTab(): Tab = when {
         ToolService.mode(this) == ToolService.Mode.RAID -> Tab.RAID
@@ -229,7 +229,7 @@ class MainActivity : Activity() {
         buildNav()
         val mode = ToolService.mode(this)
         val title = when (currentTab()) {
-            Tab.RAID -> "Link Raid"
+            Tab.RAID -> "Autoplayer"
             Tab.READ -> "Crys Reader"
             Tab.REROLL -> "Crys Reroller"
         }
@@ -242,7 +242,7 @@ class MainActivity : Activity() {
             CrysPage(this, root, p) { build() }.build()
             return
         }
-        root.addView(Look.text(this, p, "Plays link raid and farms crys for you, like the PC version.", 14f, p.muted)
+        root.addView(Look.text(this, p, "Plays link raid, farms crys and does your daily chores for you, like the PC version.", 14f, p.muted)
             .apply { setPadding(0, dp(4), 0, dp(4)) })
 
         val enabled = serviceEnabled()
@@ -276,7 +276,7 @@ class MainActivity : Activity() {
             } else {
                 para("Start opens the game and plays from whatever screen it is on. A small bubble shows it is running: " +
                     "tap it for the current screen, Pause / Stop and a way back here. Drag it onto ✕ at the bottom to stop.", p.muted, 13f)
-                startButton = action("Start Link Raid", accent = true) { start() }
+                startButton = action("Start Autoplayer", accent = true) { start() }
                 problemView = para("", p.danger, 13f)
                 refreshProblems()
             }

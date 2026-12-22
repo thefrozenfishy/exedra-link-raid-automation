@@ -456,7 +456,7 @@ impl App {
         }
         // the tools as tabs, as on the crys panel: this bot, then the two crys tools
         ui.horizontal(|ui| {
-            let _ = ui.selectable_label(true, "LR player");
+            let _ = ui.selectable_label(true, "Autoplayer");
             for (label, reroll, what) in [
                 ("Read crys", false, "Reads every kioku's crystalis, levels and ascension for the Toolbox"),
                 ("Reroll crys", true, "Rolls a crys's boost effects with Auto Roll until your targets are in"),
@@ -686,7 +686,7 @@ impl App {
         let problems = self.problems();
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled_ui(problems.is_empty(), |ui| accent_button(ui, "Start Link Raid")).inner.clicked() {
+                if ui.add_enabled_ui(problems.is_empty(), |ui| accent_button(ui, "Start Autoplayer")).inner.clicked() {
                     self.start(&ctx);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

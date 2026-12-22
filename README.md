@@ -1,14 +1,15 @@
 # Link raid automation tool for Exedra
 
-Plays link raid for you: hosts whenever it can, otherwise joins the first battle in your range.
-It can also swap to crys farming when LP runs out (and back when QP runs out), play the next
-Tower floor and retry Score Attack stages. Works on Windows and on Android phones.
+An **autoplayer** for Exedra. It plays link raid for you (hosts whenever it can, otherwise joins
+the first battle in your range), can swap to crys farming when LP runs out (and back when QP runs
+out), does your [daily chores](#daily-chores) at the reset, plays the next Tower floor and retries
+Score Attack stages. Works on Windows and on Android phones.
 
 It also has the **crys reader** (formerly its own tool, exedra-crys-reader): it reads the
 crystalis, levels and ascension of every kioku into a file for
 [TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys). Switch
-tools with the tabs along the top of the window on Windows (LR player, Read crys, Reroll crys)
-or along the bottom of the app on Android (Link Raid, Crys Reader, Reroller); the app opens in the one you used
+tools with the tabs along the top of the window on Windows (Autoplayer, Read crys, Reroll crys)
+or along the bottom of the app on Android (Autoplayer, Crys Reader, Reroller); the app opens in the one you used
 last. The [crys reroller](#crys-reroller) is in there too. See [Crys reader](#crys-reader).
 
 Download from [releases](https://github.com/thefrozenfishy/exedra-link-raid-automation/releases):
@@ -22,7 +23,7 @@ Nothing else needs to be installed (no Tesseract any more).
 2. Start the exe. The app shows every setting on a few pages (see [Settings](#settings)); they
    are saved as you change them, in `link-raid-automation-settings.ini` next to the exe (the same
    file as the old version, so your settings carry over).
-3. Press **Start Link Raid**. The app shrinks to a small round bubble on top of the game: a spinner while
+3. Press **Start Autoplayer**. The app shrinks to a small round bubble on top of the game: a spinner while
    it runs, pause bars when paused. Click the bubble to see the current screen and the log, and to
    pause or stop. Drag the app or the bubble anywhere; both remember where you put them.
 4. Hotkeys, at any time: `Ctrl+Shift+Q` stop, `Ctrl+Shift+E` pause / resume,
@@ -39,7 +40,7 @@ Android 11 or newer.
    takes the screenshots and does the taps). If the switch is greyed out ("Restricted setting"):
    App info → ⋮ → **Allow restricted settings**, then turn it on.
 3. Set it up under "2. Settings" (the same settings as on Windows).
-4. **Start Link Raid** opens the game and starts playing. A small bubble at the edge shows it is running;
+4. **Start Autoplayer** opens the game and starts playing. A small bubble at the edge shows it is running;
    tap it to pause, stop or get back to the app. Drag it onto the **✕** at the bottom to stop.
 5. Screenshots of gold drops, EX drops and daily rewards (when turned on) are saved in
    Pictures/LinkRaid.

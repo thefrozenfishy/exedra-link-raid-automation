@@ -24,7 +24,7 @@ build artifact only on `dev`.
 
 Not on Android: reading crys when out of QP (switch the app to the crys reader), the game window name.
 
-The tabs along the bottom (Link Raid, Crys Reader, Reroller) switch the app between the tools
+The tabs along the bottom (Autoplayer, Crys Reader, Reroller) switch the app between the tools
 (README); it opens in the one used last. The crys reader and the reroller share the panel over
 the game (crys/CrysOverlay) and the native run (`"tool": "reroll"` in its options).
 
