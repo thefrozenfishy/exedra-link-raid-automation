@@ -88,6 +88,8 @@ pub enum State {
     /// "The battle in progress ended. The valid battle time expired." with a single OK (new in
     /// the Rust port; v1 got stuck)
     BattleTimeExpired,
+    /// "The season is ending soon ... Proceed to play this battle?" (OK)
+    SeasonEnding,
 }
 
 /// Player lists for joining (v1 friends.txt, hates.txt and the online community list),
@@ -1079,6 +1081,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if err.contains("exp1red") {
             return Ok(BattleTimeExpired);
         }
+        // "The season is ending soon. You cannot send backup requests or join other battles once
+        // a season ends. Proceed to play this battle?" (PC 2026-12-22; no_join_available read
+        // "battles" from it and took it for "no more battles joined")
+        if err.contains("j01n0ther") || err.contains("t0p1ayth1s") {
+            return Ok(SeasonEnding);
+        }
         if has(&err, "w1thy0ur") {
             return Ok(HostSkipPrompt);
         }
@@ -1327,6 +1335,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             TitleScreen => self.click_name("title_tap_to_start")?,
             AssetDownload => self.click_name("asset_download_ok")?,
             BattleTimeExpired => self.click_name("battle_time_expired_ok")?,
+            SeasonEnding => self.click_name("season_ending_ok")?,
             HostSkipPrompt => self.click_name("play_button")?,
             HomeScreenCannotHost | HomeScreenWaitingForFirstGameToFinish => {
                 let now = self.p.now_ms();
@@ -1710,6 +1719,7 @@ pub fn state_name(s: State) -> &'static str {
         TitleScreen => "TITLE_SCREEN",
         AssetDownload => "ASSET_DOWNLOAD",
         BattleTimeExpired => "BATTLE_TIME_EXPIRED",
+        SeasonEnding => "SEASON_ENDING",
         ConnectionIssue => "CONNECTION_ISSUE",
         HostSkipPrompt => "HOST_SKIP_PROMPT",
         ClaimHostResults => "CLAIM_HOST_RESULTS",

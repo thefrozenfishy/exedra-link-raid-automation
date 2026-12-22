@@ -119,6 +119,7 @@ fn state_order_follows_v1() {
     assert_eq!(state_for(&["", "", "", "", "", "", "", "Returning to Title screen."]), State::ReturningToTitle);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "The battle in progress ended. The valid battle time expired."]), State::BattleTimeExpired);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "Begin download?"]), State::AssetDownload);
+    assert_eq!(state_for(&["", "", "", "", "", "", "", "equests or join other bi\noceed to play this battl"]), State::SeasonEnding);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "", "Retreat"]), State::JoinedBattlesScreen);
     assert_eq!(state_for(&["", "", "", "", "", "", "", "", "Retry"]), State::SaRetry);
     // nothing anywhere: down to the play mode checks
