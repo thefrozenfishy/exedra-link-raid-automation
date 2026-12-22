@@ -513,6 +513,20 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         Ok(v)
     }
 
+    /// [`Self::nrs_rect`] with only the digits matched for sure (score at least `min`): the
+    /// header's "Lvl. 4 Rose Garden Witch" read as "40", the edge of the next letter as a weak 0
+    /// (0.60), and the level then fell back to 20 (2026-12-22 log).
+    fn nrs_rect_sure(&mut self, r: PxRect, tag: &str, min: f32) -> PResult<u32> {
+        let layout = self.layout;
+        let img = imgops::crop_v1(self.frame()?, &layout, r);
+        let d = digits::read_digits(&img);
+        let sure = d.glyphs.iter().filter(|(g, s)| g.is_some() && *s >= min).fold(0u32, |v, (g, _)| v * 10 + g.unwrap() as u32);
+        // nothing sure (a thin "1" matched at 0.58 in one log): the plain read, as before
+        let v = if sure > 0 { sure } else { d.value().unwrap_or(0) };
+        self.debug(format!("For {tag} found {v} (sure {min}: {:?})", d.glyphs));
+        Ok(v)
+    }
+
     /// [`Self::nrs`], but 0 unless every glyph matched a digit with at least `min` confidence.
     fn nrs_min(&mut self, name: &str, min: f32) -> PResult<u32> {
         let layout = self.layout;
@@ -789,8 +803,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// v1 `start_play`: pick the team for the difficulty, then host / play.
     fn start_play(&mut self, is_host: bool) -> PResult<()> {
         let (multi_r, single_r) = self.current_difficulty_rects();
-        let single = self.nrs_rect(single_r, "current_difficulty_single_digit")?;
-        let multi = 10 + self.nrs_rect(multi_r, "current_difficulty")? % 10;
+        let single = self.nrs_rect_sure(single_r, "current_difficulty_single_digit", DIFF_DIGIT_MIN_SCORE)?;
+        let multi = 10 + self.nrs_rect_sure(multi_r, "current_difficulty", DIFF_DIGIT_MIN_SCORE)? % 10;
         let range = self.current_diff_range.clone();
         self.debug(format!("Spotted diffs: single='{single}', multi='{multi}' and range is {range:?}"));
         let diff: u8 = if range == [EX_DIFF] {
@@ -1666,6 +1680,9 @@ pub fn is_link_raid_screen(s: State) -> bool {
 }
 
 /// Digit confidence a full-lobby "10" needs (see `current_state`).
+/// Digit score for the battle header's level digits (real ones 0.85+, letter edges ~0.6).
+const DIFF_DIGIT_MIN_SCORE: f32 = 0.75;
+
 /// Digit score for the join level's digits (real ones 0.87+, the "." and box edge under 0.65).
 const JOIN_LVL_MIN_SCORE: f32 = 0.8;
 
