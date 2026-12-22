@@ -571,6 +571,11 @@ ax = 0.0
 point = [0.78, 0.15]
 ax = 1.0
 
+# the red dot at the Bulk Skip icon's top right: there while today's skips are unused
+[hub_bulk_skip_dot]
+rect = [0.789, 0.121, 0.797, 0.132]
+ax = 1.0
+
 [bulk_skip_go]
 point = [0.62, 0.88]
 mobile_dy = 22

@@ -1450,7 +1450,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 }
             }
             News => self.click_name("news_close")?,
-            HomeScreen if self.chores_due => self.daily_chores()?,
+            HomeScreen if self.chores_due || self.chores_dot()? => self.daily_chores()?,
             HomeScreen => {
                 self.click_name("quests_button")?;
                 self.wait(0.5)?;

@@ -63,6 +63,24 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
     }
 
+    /// On the hub: the red dot on the Bulk Skip (daily multiplay) icon means today's skips are
+    /// unused, so the chores are due even when the bot never saw the login rewards (started after
+    /// the reset, or a reset while the game was closed). Once per game day: if a chore failed and
+    /// the dot stays, the bot doesn't loop.
+    pub(super) fn chores_dot(&mut self) -> PResult<bool> {
+        if !self.s.chores.daily_chores || self.chores_done_day == Some(game_day(self.p.now_ms())) {
+            return Ok(false);
+        }
+        let r = self.rect("hub_bulk_skip_dot");
+        let c = self.frame()?.mean_rgb(r);
+        self.debug(format!("hub_bulk_skip_dot {c:?}"));
+        if c.r - c.g > 0.2 {
+            self.info("Daily chores: the daily multiplay icon has its red dot, doing the chores");
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// Do the chores at the next hub without waiting for a reset (PC `--chores-now`, to test them).
     pub fn chores_now(&mut self) {
         self.info("Doing the daily chores at the next hub (--chores-now)");
