@@ -488,29 +488,39 @@ rect = [0.52, 0.81, 0.76, 0.89]
 # 0.328 -> 0.425, "Joined" 0.624 -> 0.727, the Joined/Ended digits +0.103). Read only when the
 # normal layout didn't read (see RaidBot::link_raid_home).
 [great_hunt_box]
+# (phone offsets from a Pixel 9a 2424x1080 shot, safe 152, 2026-12-22: everything ~32 ref px
+# lower than on PC, the label 45)
 # its "Clearance Rate" label (white on dark; the button's own white-on-gold text reads badly)
 rect = [0.085, 0.7, 0.21, 0.75]
+mobile_dy = 45
 
 [in_progress_box_gh]
 rect = [0.4, 0.8, 0.55, 0.9]
+mobile_dy = 25
 
 [can_host_box_gh]
 rect = [0.42, 0.87, 0.535, 0.92]
+mobile_dy = 32
 
 [ongoing_hosts_box_gh]
 rect = [0.42, 0.69, 0.5, 0.74]
+mobile_dy = 32
 
 [battles_joined_gh]
 rect = [0.773, 0.86, 0.793, 0.9]
+mobile_dy = 32
 
 [battles_ended_gh]
 rect = [0.843, 0.86, 0.863, 0.9]
+mobile_dy = 32
 
 [host_screen_button_gh]
 point = [0.42, 0.85]
+mobile_dy = 32
 
 [join_screen_button_gh]
 point = [0.803, 0.87]
+mobile_dy = 32
 
 # ---- daily chores (raid/chores.rs), measured on a PC 1024x576 recording (2026-12-20). Phone
 # positions not checked yet: the top bar and the right-hand icons are anchored right (ax 1), the
