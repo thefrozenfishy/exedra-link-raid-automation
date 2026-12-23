@@ -673,6 +673,35 @@ ax = 0.0
 point = [0.09, 0.815]
 ax = 0.0
 
+# the tabs' red dots (2026-12-23 PC: weekly at y 0.268, limited 0.527)
+[missions_daily_dot]
+rect = [0.1745, 0.1315, 0.1815, 0.1455]
+ax = 0.0
+
+[missions_weekly_dot]
+rect = [0.1745, 0.2610, 0.1815, 0.2750]
+ax = 0.0
+
+[missions_challenges_dot]
+rect = [0.1745, 0.3905, 0.1815, 0.4045]
+ax = 0.0
+
+[missions_limited_dot]
+rect = [0.1745, 0.5200, 0.1815, 0.5340]
+ax = 0.0
+
+[missions_union_dot]
+rect = [0.1745, 0.6495, 0.1815, 0.6635]
+ax = 0.0
+
+[missions_link_raid_dot]
+rect = [0.1745, 0.7790, 0.1815, 0.7930]
+ax = 0.0
+
+[missions_monthly_dot]
+rect = [0.9015, 0.029, 0.908, 0.04]
+ax = 1.0
+
 [missions_claim_all]
 point = [0.87, 0.89]
 ax = 1.0

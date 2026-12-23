@@ -314,18 +314,40 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// Claim All on every mission tab, Daily again last (its "clear all daily missions" reward
     /// only completes with the others), then the Monthly Missions.
     fn missions(&mut self) -> PResult<()> {
-        for tab in ["missions_daily", "missions_weekly", "missions_challenges", "missions_limited", "missions_union", "missions_link_raid", "missions_daily"] {
-            self.click_name(tab)?;
+        // claiming one mission can unlock the next reward in the same tab (2026-12-23), so: the
+        // first tab with a red dot, top to bottom, Claim All, look again, until no dot is left
+        let tabs = ["missions_daily", "missions_weekly", "missions_challenges", "missions_limited", "missions_union", "missions_link_raid"];
+        let mut tries = [0u32; 6];
+        self.wait(1.0)?;
+        for _ in 0..15 {
+            let mut next = None;
+            for (i, tab) in tabs.iter().enumerate() {
+                if tries[i] < 3 && self.red_dot(&format!("{tab}_dot"))? {
+                    next = Some(i);
+                    break;
+                }
+            }
+            let Some(i) = next else { break };
+            tries[i] += 1;
+            self.info(format!("Missions: {} has a reward to claim", tabs[i].trim_start_matches("missions_")));
+            self.click_name(tabs[i])?;
             self.wait(1.5)?;
             self.click_name("missions_claim_all")?;
             self.wait(2.5)?;
-            // a reward popup or nothing (nothing to claim): the tap lands on empty space then
+            // the reward popup
             self.click_name("chores_continue")?;
             self.wait(1.0)?;
             self.continue_until_title("missions")?;
         }
-        self.click_name("missions_monthly")?;
-        if self.wait_for_title("monthly", 6)? {
+        for _ in 0..2 {
+            if !self.red_dot("missions_monthly_dot")? {
+                break;
+            }
+            self.info("Missions: the monthly missions have a reward to claim");
+            self.click_name("missions_monthly")?;
+            if !self.wait_for_title("monthly", 6)? {
+                break;
+            }
             self.click_name("monthly_claim_all")?;
             self.wait(2.5)?;
             self.click_name("chores_continue")?;
@@ -335,6 +357,16 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             self.wait(1.5)?;
         }
         Ok(())
+    }
+}
+
+impl<'a, P: Platform> RaidBot<'a, P> {
+    /// A red notification dot fills the region.
+    fn red_dot(&mut self, name: &str) -> PResult<bool> {
+        let r = self.rect(name);
+        let c = self.frame()?.mean_rgb(r);
+        self.debug(format!("{name} {c:?}"));
+        Ok(c.r - c.g > 0.25)
     }
 }
 
