@@ -770,3 +770,7 @@ point = [0.3, 0.5]
 [pvp_result]
 rect = [0.6, 0.0, 0.85, 0.16]
 ax = 1.0
+
+# the big "LOSE" in the middle at the top (2026-12-23 loss screen; "WIN" was seen top right)
+[pvp_result_mid]
+rect = [0.38, 0.02, 0.62, 0.17]

@@ -569,6 +569,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             if r.contains("lose") || r.contains("lost") || r.contains("defeat") {
                 return Ok(Some(false));
             }
+            // the loss screen has its "LOSE" in the middle ("BLOSES" by OCR with the stars around)
+            let mid = self.text01("pvp_result_mid")?;
+            if mid.contains("10se") || mid.contains("10st") {
+                return Ok(Some(false));
+            }
+            if mid.contains("w1n") {
+                return Ok(Some(true));
+            }
             if self.text("pvp_skip_title")?.contains("skip") {
                 self.click_name("pvp_skip_ok")?;
                 skipped = true;
