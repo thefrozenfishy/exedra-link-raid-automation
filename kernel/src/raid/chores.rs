@@ -577,13 +577,17 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             if mid.contains("w1n") {
                 return Ok(Some(true));
             }
+            // a skip pressed too fast can freeze the game (reported 2026-12-23): half a second
+            // before each skip tap
             if self.text("pvp_skip_title")?.contains("skip") {
+                self.wait(0.5)?;
                 self.click_name("pvp_skip_ok")?;
                 skipped = true;
                 continue;
             }
             // no tapping once skipped: on the result screen a tap moves on before it's read
             if !skipped && i % 2 == 1 {
+                self.wait(0.5)?;
                 self.click_name("pvp_skip")?;
             }
         }
