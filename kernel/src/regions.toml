@@ -38,11 +38,13 @@ mobile_dy = 30.0
 [daily_bonus_box]
 rect = [0.3, 0.1, 0.7, 0.3]
 
+# the Add LP / Add QP windows' "Add 1 / 6": the number after the slash is today's adds left (4
+# rings spent: "/ 6"). Wide enough for a "10".
 [lp_refills_remaining]
-rect = [0.525, 0.55, 0.545, 0.6]
+rect = [0.525, 0.55, 0.575, 0.6]
 
 [qp_refills_remaining]
-rect = [0.525, 0.58, 0.545, 0.63]
+rect = [0.525, 0.58, 0.575, 0.63]
 
 [daily_reward_pic_box]
 rect = [0.35, 0.35, 0.65, 0.6]
