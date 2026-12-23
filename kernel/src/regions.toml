@@ -285,7 +285,7 @@ mobile_dx = -50.0
 rect = [0.32, 0.87, 0.43, 0.92]
 
 [ongoing_hosts_box]
-rect = [0.32, 0.69, 0.4, 0.74]
+rect = [0.28, 0.69, 0.43, 0.74]
 
 [in_progress_box]
 rect = [0.3, 0.8, 0.45, 0.9]
@@ -510,7 +510,8 @@ rect = [0.42, 0.87, 0.535, 0.92]
 mobile_dy = 32
 
 [ongoing_hosts_box_gh]
-rect = [0.42, 0.69, 0.5, 0.74]
+# "1 In Progress" runs to x 0.51 (PC 2026-12-23): wide enough for all of it
+rect = [0.38, 0.69, 0.53, 0.74]
 mobile_dy = 32
 
 [battles_joined_gh]

@@ -234,6 +234,12 @@ enum Corner {
     BottomRight,
 }
 
+/// "1 In Progress" over Play, as read: "| Progress", "i Progfes" (2026-12-23: that one didn't
+/// count, so the bot hosted again while the day's first host was still running).
+pub fn in_progress_text(t: &str) -> bool {
+    ["gress", "prog", "pr0g", "ogre", "0gre", "nprg"].iter().any(|k| t.contains(k))
+}
+
 impl<'a, P: Platform> RaidBot<'a, P> {
     pub fn new(p: &'a mut P, regions: Regions, s: Settings, lists: Lists, schedule: Vec<BossEntry>, version: &str) -> PResult<Self> {
         let r = s.resolve().map_err(|e| PlatformError::Other(e.0))?;
@@ -458,7 +464,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 if left == 0 {
                     return Ok(Some(HomeScreenCannotHost));
                 }
-                if left + 1 == max && ongoing.contains("gress") {
+                if left + 1 == max && in_progress_text(&ongoing) {
                     return Ok(Some(HomeScreenWaitingForFirstGameToFinish));
                 }
             }
@@ -466,7 +472,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 if hostable.contains('0') {
                     return Ok(Some(HomeScreenCannotHost));
                 }
-                if hostable.contains('5') && ongoing.contains("gress") {
+                if hostable.contains('5') && in_progress_text(&ongoing) {
                     return Ok(Some(HomeScreenWaitingForFirstGameToFinish));
                 }
             }
