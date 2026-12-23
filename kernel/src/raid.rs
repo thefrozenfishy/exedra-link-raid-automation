@@ -1491,7 +1491,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         let c = self.s.crystalis.clone();
         let left = if c.refill_qp { self.nrs("qp_refills_remaining")? } else { 0 };
         let used = QP_REFILLS_A_DAY.saturating_sub(left);
-        if c.refill_qp && left != 0 && used < c.qp_refills {
+        // with no Magical Cubes left the same OK spends 50 Magica Stones: never that
+        let cubes = if c.refill_qp && left != 0 && used < c.qp_refills { self.nrs("qp_cubes_owned")? } else { 1 };
+        if cubes == 0 {
+            self.info("No Magical Cubes left to refill QP (it would use Magica Stones)");
+        }
+        if c.refill_qp && left != 0 && used < c.qp_refills && cubes > 0 {
             self.info(format!("Refilling QP ({used} of {} cubes used today)", c.qp_refills));
             return self.click_corner("host_back_box", Corner::TopLeft);
         }
