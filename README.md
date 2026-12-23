@@ -58,7 +58,7 @@ The apps show a short help text under every setting. In short:
 * **Levels to join**: e.g. `4,8-12` = 4 and 8 to 12. Use `ex` for the EX level: `4,ex` or `18-ex`.
 * **Host battles**: host whenever possible (off = only join), at **Host level** (1-20 or `ex`).
   **First host of the day** uses its own level.
-* **Refill LP**: use 3 rings to refill LP once a day.
+* **Refill LP**: use 10 rings to refill LP once a day.
 * **Turn on full auto**: switches a battle to full auto if it is on manual or semi-auto.
 * **Get the boss from the schedule**: looks up the current boss online. Otherwise (or if the
   schedule can't be fetched) **Boss** tells the tool where the level is shown.
