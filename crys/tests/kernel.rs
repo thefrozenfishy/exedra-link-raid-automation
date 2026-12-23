@@ -548,3 +548,20 @@ fn a_misread_1_after_by_is_still_1_percent() {
         assert_eq!(crys_kernel::crys::best_match(&[t.to_string()], &n.subcrys).as_deref(), Some("Increases debuff hit rate by 1%."), "{t}");
     }
 }
+
+#[test]
+fn max_hp_label_survives_ocr_slips() {
+    // the reroller stopped with "Max HP" not found (2026-12-23)
+    use crys_kernel::reroll::{is_label, join_same_row, Effect};
+    use crys_kernel::{PxRect, TextLine};
+    for t in ["Max HP", "|O MaxHP", "Ma×HP", "Max HR", "□ Max H P", "MaxIHP"] {
+        assert!(is_label(t, Effect::MaxHp), "{t}");
+    }
+    for t in ["Rarity", "DEF", "ATK", "All", "Effect", "Debuff RES", "HP Recovery Amount"] {
+        assert!(!is_label(t, Effect::MaxHp), "{t}");
+    }
+    let l = |t: &str, x0: f32| TextLine { text: t.into(), rect: PxRect { x0, y0: 100.0, x1: x0 + 30.0, y1: 120.0 } };
+    let j = join_same_row(vec![l("HP", 60.0), l("Max", 20.0)]);
+    assert_eq!(j.len(), 1);
+    assert!(is_label(&j[0].text, Effect::MaxHp));
+}

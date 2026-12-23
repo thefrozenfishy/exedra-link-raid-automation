@@ -475,14 +475,43 @@ fn label_key(e: Effect) -> String {
 /// A conditions line that holds this effect's label (letters compared, so checkbox glyphs and
 /// stray marks around it don't matter; no label's letters contain another's).
 pub fn is_label(text: &str, e: Effect) -> bool {
-    let t: String = text.to_lowercase().chars().filter(|c| c.is_ascii_alphabetic()).collect();
+    // "Ma×HP": OCR's multiplication sign for an x
+    let t: String = text.to_lowercase().replace(['×', '✕', '✗'], "x").chars().filter(|c| c.is_ascii_alphabetic()).collect();
     let k = label_key(e);
     if t.contains(&k) {
         // "Effect" (the heading) is not "Break Effect", "Critical Rate" not "Debuff Hit Rate"
         return true;
     }
     // one misread letter in a long label
-    k.len() >= 8 && t.len() >= k.len() && (0..=t.len() - k.len()).any(|i| sequence_ratio(&t[i..i + k.len()], &k) >= 0.88)
+    if k.len() >= 8 && t.len() >= k.len() && (0..=t.len() - k.len()).any(|i| sequence_ratio(&t[i..i + k.len()], &k) >= 0.88) {
+        return true;
+    }
+    // "Max HP" (5 letters): one letter lost, added or misread ("mahp", "maxhr", "maxihp"), but only
+    // as the whole line, so no other label's letters can pass
+    k.len() >= 5 && k.len() < 8 && t.len() + 1 >= k.len() && t.len() <= k.len() + 1 && sequence_ratio(&t, &k) >= 0.8
+}
+
+/// Lines the OCR split on one row ("Max" | "HP") put back together, left to right.
+pub fn join_same_row(mut lines: Vec<TextLine>) -> Vec<TextLine> {
+    lines.sort_by(|a, b| a.rect.y0.total_cmp(&b.rect.y0));
+    let mut out: Vec<TextLine> = vec![];
+    for l in lines {
+        let cy = (l.rect.y0 + l.rect.y1) / 2.0;
+        if let Some(p) = out.last_mut() {
+            let (py0, py1) = (p.rect.y0, p.rect.y1);
+            if cy > py0 && cy < py1 {
+                if l.rect.x0 < p.rect.x0 {
+                    p.text = format!("{} {}", l.text, p.text);
+                } else {
+                    p.text = format!("{} {}", p.text, l.text);
+                }
+                p.rect = PxRect { x0: p.rect.x0.min(l.rect.x0), y0: py0.min(l.rect.y0), x1: p.rect.x1.max(l.rect.x1), y1: py1.max(l.rect.y1) };
+                continue;
+            }
+        }
+        out.push(l);
+    }
+    out
 }
 
 /// difflib-style similarity, as in the crys reader.
@@ -691,13 +720,16 @@ impl<'a, P: Platform> Reroller<'a, P> {
     /// Where to tap to tick `e` in the Auto Roll conditions: its column's checkbox, at the
     /// height of its label. None when the label isn't in view.
     pub fn find_label(&mut self, e: Effect) -> PResult<Option<(f32, f32)>> {
+        let mut seen = vec![];
         for (col, tick) in [("conditions_left", "tick_left"), ("conditions_right", "tick_right")] {
-            let lines = self.lines(col)?;
+            let lines = join_same_row(self.lines(col)?);
             if let Some(l) = lines.iter().find(|l| is_label(&l.text, e)) {
                 let x = self.rect(tick).center().0;
                 return Ok(Some((x, (l.rect.y0 + l.rect.y1) / 2.0)));
             }
+            seen.extend(lines.into_iter().map(|l| l.text));
         }
+        self.log(LogLevel::Debug, format!("\"{}\" not among the conditions read: {seen:?}", e.label()));
         Ok(None)
     }
 
