@@ -58,7 +58,8 @@ The apps show a short help text under every setting. In short:
 * **Levels to join**: e.g. `4,8-12` = 4 and 8 to 12. Use `ex` for the EX level: `4,ex` or `18-ex`.
 * **Host battles**: host whenever possible (off = only join), at **Host level** (1-20 or `ex`).
   **First host of the day** uses its own level.
-* **Refill LP**: use 10 rings to refill LP once a day.
+* **Refill LP**: refill LP with rings when it runs out.
+* **Rings a day**: how many rings to use a day, 1 to 10 (the game allows 10). The tool goes by the refill window's count of what's left today.
 * **Turn on full auto**: switches a battle to full auto if it is on manual or semi-auto.
 * **Get the boss from the schedule**: looks up the current boss online. Otherwise (or if the
   schedule can't be fetched) **Boss** tells the tool where the level is shown.
@@ -84,7 +85,8 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
 
 * **Crys farm when out of LP** / **Link raid when out of QP**.
 * **Team** and **Element** (`flame`, `aqua`, `forest`, `light`, `dark` or `void`) for crys farming.
-* **Refill QP**: use 8 cubes to refill QP once a day.
+* **Refill QP**: refill QP with Magical Cubes when it runs out.
+* **Cubes a day**: how many cubes to use a day, 1 to 8 (the game allows 8). The tool goes by the refill window's count of what's left today.
 * **Screenshot EX drops / gold drops**.
 * **Read all crys when out of QP** (Windows): runs the [crys reader](#crys-reader) (built in)
   before swapping. Send the result to the

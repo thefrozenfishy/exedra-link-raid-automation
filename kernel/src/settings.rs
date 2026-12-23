@@ -18,6 +18,8 @@ pub struct General {
     pub debug_mode: bool,
     pub document_daily_reward: bool,
     pub refill_lp: bool,
+    /// LP refills a day at most (the game allows 10).
+    pub lp_refills: u32,
     /// PC only: window title of the game.
     pub exe_name: String,
     pub join_friends: bool,
@@ -32,6 +34,11 @@ pub struct General {
     pub continue_past_new_day: bool,
 }
 
+/// LP refills (rings) the game allows a day.
+pub const LP_REFILLS_A_DAY: u32 = 10;
+/// QP refills (Magical Cubes) the game allows a day.
+pub const QP_REFILLS_A_DAY: u32 = 8;
+
 impl Default for General {
     fn default() -> Self {
         General {
@@ -43,6 +50,7 @@ impl Default for General {
             debug_mode: false,
             document_daily_reward: true,
             refill_lp: false,
+            lp_refills: 10,
             exe_name: "MadokaExedra".into(),
             join_friends: false,
             ignore_hates: false,
@@ -70,6 +78,8 @@ pub struct Crystalis {
     pub team: String,
     pub element: Element,
     pub refill_qp: bool,
+    /// QP refills a day at most (the game allows 8).
+    pub qp_refills: u32,
 }
 
 impl Default for Crystalis {
@@ -84,6 +94,7 @@ impl Default for Crystalis {
             team: "Crys Farm".into(),
             element: Element::Aqua,
             refill_qp: false,
+            qp_refills: 8,
         }
     }
 }
@@ -283,6 +294,12 @@ impl Settings {
                 _ => Err(SettingsError(format!("[{section}] {key}: not a boolean '{v}'"))),
             }
         };
+        let n = |v: &str, max: u32| -> Result<u32, SettingsError> {
+            match v.trim().parse::<u32>() {
+                Ok(x) if (1..=max).contains(&x) => Ok(x),
+                _ => Err(SettingsError(format!("[{section}] {key}: not a number from 1 to {max} '{v}'"))),
+            }
+        };
         let g = &mut self.general;
         match (section, key) {
             ("general", "default_team") => g.default_team = v,
@@ -293,6 +310,7 @@ impl Settings {
             ("general", "debug_mode") => g.debug_mode = b(&v)?,
             ("general", "document_daily_reward") => g.document_daily_reward = b(&v)?,
             ("general", "refill_lp") => g.refill_lp = b(&v)?,
+            ("general", "lp_refills") => g.lp_refills = n(&v, LP_REFILLS_A_DAY)?,
             ("general", "exe_name") => g.exe_name = v,
             ("general", "join_friends") => g.join_friends = b(&v)?,
             ("general", "ignore_hates") => g.ignore_hates = b(&v)?,
@@ -323,6 +341,7 @@ impl Settings {
                     .ok_or_else(|| SettingsError(format!("element must be one of flame, aqua, forest, light, dark, void (got '{v}')")))?
             }
             ("crystalis", "refill_qp") => self.crystalis.refill_qp = b(&v)?,
+            ("crystalis", "qp_refills") => self.crystalis.qp_refills = n(&v, QP_REFILLS_A_DAY)?,
             ("chores", "daily_chores") => self.chores.daily_chores = b(&v)?,
             ("chores", "kioku_exp_qp") => self.chores.kioku_exp_qp = b(&v)?,
             ("chores", "qp_cubes") => self.chores.qp_cubes = b(&v)?,
@@ -394,6 +413,7 @@ pub fn complete_legacy_ini(src: &str) -> String {
                 ("debug_mode", b(g.debug_mode)),
                 ("document_daily_reward", b(g.document_daily_reward)),
                 ("refill_lp", b(g.refill_lp)),
+                ("lp_refills", g.lp_refills.to_string()),
                 ("exe_name", g.exe_name.clone()),
                 ("join_friends", b(g.join_friends)),
                 ("ignore_hates", b(g.ignore_hates)),
@@ -426,6 +446,7 @@ pub fn complete_legacy_ini(src: &str) -> String {
                 ("team", d.crystalis.team.clone()),
                 ("element", "aqua".into()),
                 ("refill_qp", b(d.crystalis.refill_qp)),
+                ("qp_refills", d.crystalis.qp_refills.to_string()),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))

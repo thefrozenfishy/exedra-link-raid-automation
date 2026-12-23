@@ -22,7 +22,7 @@ use crate::layout::{Layout, PxRect};
 use crate::names::{is_close_name, normalize_1_and_0};
 use crate::platform::{Action, LogLevel, OcrMode, OcrRequest, PResult, Platform, PlatformError};
 use crate::regions::{boss_to_offset, Regions};
-use crate::settings::{Resolved, Settings, EX_DIFF};
+use crate::settings::{Resolved, Settings, EX_DIFF, LP_REFILLS_A_DAY, QP_REFILLS_A_DAY};
 use crate::vision::{self, Frame, Hsv, Rgb};
 use image::imageops::FilterType;
 
@@ -1300,7 +1300,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             JoinedBattlesScreen => self.claim_battles()?,
             JoinScreen => self.start_join()?,
             RefillLp => {
-                if g.refill_lp && self.nrs("lp_refills_remaining")? != 0 {
+                let left = if g.refill_lp { self.nrs("lp_refills_remaining")? } else { 0 };
+                let used = LP_REFILLS_A_DAY.saturating_sub(left);
+                if g.refill_lp && left != 0 && used < g.lp_refills {
+                    self.info(format!("Refilling LP ({used} of {} rings used today)", g.lp_refills));
                     self.click_corner("host_back_box", Corner::TopLeft)?;
                 } else if c.swap_to_crys_farm_after_link_raid {
                     self.info("Out of LP, swapping to crys farming");
@@ -1486,7 +1489,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// v1 `main()` `case CurrentState.REFILL_QP`.
     fn refill_qp(&mut self) -> PResult<()> {
         let c = self.s.crystalis.clone();
-        if c.refill_qp && self.nrs("qp_refills_remaining")? != 0 {
+        let left = if c.refill_qp { self.nrs("qp_refills_remaining")? } else { 0 };
+        let used = QP_REFILLS_A_DAY.saturating_sub(left);
+        if c.refill_qp && left != 0 && used < c.qp_refills {
+            self.info(format!("Refilling QP ({used} of {} cubes used today)", c.qp_refills));
             return self.click_corner("host_back_box", Corner::TopLeft);
         }
         self.info("Out of QP");

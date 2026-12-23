@@ -78,6 +78,8 @@ impl Page {
 pub const BOSSES: &[&str] = &["Sandbox", "Wheel", "Spindle", "Horse", "AI", "Kumo", "Walpy", "Yagi", "Birdcage", "Darkness", "Dessert"];
 pub const AFTER_CHORES: &[&str] = &["Link raid", "Crys farming"];
 pub const PVP_TARGETS: &[&str] = &["135", "90", "45"];
+pub const LP_REFILLS: &[&str] = &["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+pub const QP_REFILLS: &[&str] = &["1", "2", "3", "4", "5", "6", "7", "8"];
 /// The PvP no-fight list, a text file like friends.txt (shown on the Daily chores page).
 pub const PVP_NO_FIGHT_FILE: &str = "pvp_no_fight.txt";
 /// One line per PvP match: time, opponent, points tag, won / lost.
@@ -102,7 +104,8 @@ pub const FIELDS: &[Field] = &[
     f(Page::LinkRaid, "general", "auto_host", "Host battles", "Host whenever possible. Off = only join.", Kind::Bool),
     fn_(Page::LinkRaid, "general", "host_diff", "Host level", "1-20, or ex for the EX level.", Kind::Diff, "auto_host"),
     fn_(Page::LinkRaid, "general", "first_host_of_the_day_diff", "First host of the day", "The first hosted battle of the day uses this level instead.", Kind::Diff, "auto_host"),
-    f(Page::LinkRaid, "general", "refill_lp", "Refill LP", "Use 10 rings to refill LP once a day.", Kind::Bool),
+    f(Page::LinkRaid, "general", "refill_lp", "Refill LP", "Refill LP with rings when it runs out.", Kind::Bool),
+    fn_(Page::LinkRaid, "general", "lp_refills", "Rings a day", "The game allows 10 a day and its refill window shows how many are left; the tool stops refilling once it has used this many today.", Kind::Choice(LP_REFILLS), "refill_lp"),
     f(Page::LinkRaid, "general", "automatically_turn_on_auto", "Turn on full auto", "Switches a battle to full auto when it is on manual or semi-auto.", Kind::Bool),
     f(Page::LinkRaid, "general", "use_online_boss", "Get the boss from the schedule", "Looks up the current link raid boss online. When the boss changes, the bot stops at the next Link Raid screen so you can redo your teams; crystalis farming keeps going until then.", Kind::Bool),
     f(Page::LinkRaid, "general", "boss", "Boss", "Used when the schedule is off or can't be fetched; tells the tool where the level is shown.", Kind::Choice(BOSSES)),
@@ -117,7 +120,8 @@ pub const FIELDS: &[Field] = &[
     f(Page::Crys, "crystalis", "swap_to_link_raid_after_crys_farm", "Link raid when out of QP", "", Kind::Bool),
     f(Page::Crys, "crystalis", "team", "Team", TEAM_NOTE, Kind::Text),
     f(Page::Crys, "crystalis", "element", "Element", "Which element stage to farm.", Kind::Choice(ELEMENTS)),
-    f(Page::Crys, "crystalis", "refill_qp", "Refill QP", "Use 8 cubes to refill QP once a day.", Kind::Bool),
+    f(Page::Crys, "crystalis", "refill_qp", "Refill QP", "Refill QP with Magical Cubes when it runs out.", Kind::Bool),
+    fn_(Page::Crys, "crystalis", "qp_refills", "Cubes a day", "The game allows 8 a day and its refill window shows how many are left; the tool stops refilling once it has used this many today.", Kind::Choice(QP_REFILLS), "refill_qp"),
     f(Page::Crys, "crystalis", "document_ex_drops", "Screenshot EX drops", "", Kind::Bool),
     f(Page::Crys, "crystalis", "document_gold_drops", "Screenshot gold drops", "", Kind::Bool),
     f(Page::Crys, "crystalis", "document_crys_when_out_of_qp", "Read all crys when out of QP", "Runs the crys reader (built into this app) before swapping. Send the result to the Toolbox from the crys reader.", Kind::Bool),
