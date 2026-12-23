@@ -109,16 +109,25 @@ impl CrysNames {
 /// v1's `normalize` was `re.sub(r"\\s+", "", t).lower()`, which only removes a literal
 /// backslash-s, so in practice it just lowercases; kept as is.
 /// OCR clean-up for stat lines: drops the leading bullet (✦ often reads as "+", "*", "•") and
-/// fixes the number after a "+" ("ATK +1O" / "ATK + IO" -> "ATK +10"). Windows OCR misreads
-/// short lines like "ATK +10" that way, and a wrong digit ties with other "ATK +N" names.
+/// fixes the number after a "+" ("ATK +1O" / "ATK + IO" -> "ATK +10") or "by " ("by l%." ->
+/// "by 1%."). Windows OCR misreads short lines like "ATK +10" that way, and a wrong digit ties
+/// with other "ATK +N" names.
 pub fn clean_stat_text(text: &str) -> String {
     let t = text.trim().trim_start_matches(|c: char| " +*•·◆◇✦✧-.,'`".contains(c)).trim();
     let mut out = String::with_capacity(t.len());
     let mut chars = t.chars().peekable();
     while let Some(c) = chars.next() {
         out.push(c);
-        if c == '+' {
-            while chars.peek() == Some(&' ') {
+        // the number after "by " too: "...debuff hit rate by l%." tied 1% and 8% and took 8%
+        // (Aqua Tempest's EX crys, 2026-12-23)
+        // ("Governed by Strength" stays: only a run that ends in "%" or "." is a number)
+        let after_by = c == ' ' && out.to_lowercase().ends_with(" by ") && {
+            let rest: String = chars.clone().collect();
+            let run = rest.chars().take_while(|d| d.is_ascii_digit() || "OoDQIl|i!SsBZz".contains(*d)).count();
+            run > 0 && rest.chars().nth(run).is_some_and(|d| d == '%' || d == '.')
+        };
+        if c == '+' || after_by {
+            while c == '+' && chars.peek() == Some(&' ') {
                 chars.next();
             }
             // digits (and look-alikes) right after the plus
@@ -1031,8 +1040,22 @@ impl<'a, P: Platform> CrysReader<'a, P> {
     }
 
     fn read_crys_for_kioku(&mut self, kioku: &str) -> PResult<Vec<Option<String>>> {
-        let has = self.fuzzy("topside_crys_0_name", List::Crys)?.is_some();
+        // both OCR variants, best match: the longest read alone (ocr_box) can be the junk one, and
+        // an EX crys's name is small and cut off ("What Does the Future Have In Sto…")
+        let r = self.rect("topside_crys_0_name");
+        let texts = self.ocr_rect_variants(r, "topside_crys_0_name")?;
+        let mut has = best_match(&texts, &self.names.crys).is_some();
         self.transition("crys_set_button", 6000)?;
+        if !has {
+            // the Stock screen tells for sure: with a crys in the slot its name heads the detail
+            // panel before anything is clicked. Missed on Aqua Tempest (EX crys in slot 1,
+            // 2026-12-23): every click then read the slot's EX crys and no stock crys was kept.
+            let lines = self.panel_lines()?.unwrap_or_default();
+            if let Some(n) = lines.iter().find_map(|l| self.crys_name_in(&l.text)) {
+                self.log(LogLevel::Debug, format!("slot name {texts:?} didn't read, but the panel shows {n}: has a crys equipped"));
+                has = true;
+            }
+        }
         self.log(LogLevel::Debug, format!("has_crys_equipped = {has}"));
         self.guessed = Map::new();
         let scanned = self.scan_all_unequipped_crys(has)?;

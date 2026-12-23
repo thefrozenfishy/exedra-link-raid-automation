@@ -539,3 +539,12 @@ fn grid_page_finds_the_last_row_again() {
     assert!(gone.is_none(), "{gone:?}");
 }
 
+
+#[test]
+fn a_misread_1_after_by_is_still_1_percent() {
+    // Aqua Tempest's EX crys, 2026-12-23: "by l%." tied 1% and 8% and became 8%
+    let n = crys_kernel::crys::CrysNames::bundled();
+    for t in ["Increases debuff hit rate by l%.", "Increases debuff hit rate by I%.", "Increases debuff hit rate by |%."] {
+        assert_eq!(crys_kernel::crys::best_match(&[t.to_string()], &n.subcrys).as_deref(), Some("Increases debuff hit rate by 1%."), "{t}");
+    }
+}
