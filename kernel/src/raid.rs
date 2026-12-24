@@ -822,7 +822,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         } else {
             20
         };
-        let team = if self.join_with_strongest_team && range == [1, 2, 3, 4] {
+        // the kill team is for the battle just joined: the flag stayed set after joining, so the
+        // next host (or a join that never got this far) used it too (2026-12-24)
+        let kill = std::mem::take(&mut self.join_with_strongest_team) && !is_host;
+        let team = if kill && range == [1, 2, 3, 4] {
             self.info("Found an almost full lobby, killing");
             self.r.kill_team.clone()
         } else {
