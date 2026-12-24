@@ -411,11 +411,14 @@ fn check_version() {
 }
 
 /// my_crys.json, my_crys_2.json, ... sorted by number (v1 `find_crys_files`).
+/// Where readings are saved (next to the exe, like the Autoplayer's crys farm reads).
+pub const EXPORT_DIR: &str = "crys_export";
+
+/// my_crys*.json in crys_export, and the older ones next to the exe (before 2026-12-24).
 pub fn crys_files() -> Vec<(u32, PathBuf)> {
-    let mut v: Vec<(u32, PathBuf)> = std::fs::read_dir(".")
-        .into_iter()
-        .flatten()
-        .flatten()
+    let mut v: Vec<(u32, PathBuf)> = [EXPORT_DIR, "."]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             let stem = name.strip_prefix("my_crys")?.strip_suffix(".json")?;
@@ -429,9 +432,10 @@ pub fn crys_files() -> Vec<(u32, PathBuf)> {
 
 /// The next free name: my_crys.json, then my_crys_2.json, ...
 pub fn new_result_name() -> PathBuf {
+    std::fs::create_dir_all(EXPORT_DIR).ok();
     match crys_files().iter().map(|(n, _)| *n).max() {
-        None => PathBuf::from("my_crys.json"),
-        Some(n) => PathBuf::from(format!("my_crys_{}.json", n + 1)),
+        None => Path::new(EXPORT_DIR).join("my_crys.json"),
+        Some(n) => Path::new(EXPORT_DIR).join(format!("my_crys_{}.json", n + 1)),
     }
 }
 

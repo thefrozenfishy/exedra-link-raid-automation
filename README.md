@@ -133,7 +133,7 @@ the kioku EXP twice. To try it without waiting for the reset (Windows), start
 
 ## Crys reader
 
-Reads the crystalis, levels and ascension of every kioku into `my_crys*.json`, which you send to
+Reads the crystalis, levels and ascension of every kioku into `crys_export/my_crys*.json`, which you send to
 [TFF's Exedra Toolbox](https://thefrozenfishy.github.io/exedra-dmg-calc/#/character-crys).
 
 Before you start (both):
