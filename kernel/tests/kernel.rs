@@ -208,3 +208,11 @@ fn join_time_digits() {
     let s: String = d.glyphs.iter().filter(|(g, s)| g.is_some() && *s >= 0.8).map(|(g, _)| char::from(b'0' + g.unwrap())).collect();
     assert_eq!(s, "002329", "{:?}", d.glyphs);
 }
+
+#[test]
+fn rn_and_m_read_the_same() {
+    use lra_kernel::names::normalize_1_and_0 as n;
+    assert_eq!(n("inreturningtothe"), n("inretumingtothe"));
+    assert!(n("inreturningtothe").contains("retum"));
+    assert_eq!(n("ok"), "0k");
+}

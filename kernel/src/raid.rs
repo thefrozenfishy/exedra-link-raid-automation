@@ -1223,8 +1223,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if has(&nj, "retry") {
             return Ok(NetworkError);
         }
-        // "Retuming" by Windows OCR (2026-12-25)
-        if nj.contains("return") || nj.contains("retum") {
+        // "Returning" / "Retuming" (normalize_1_and_0 turns "rn" into "m")
+        if nj.contains("retum") {
             self.new_day_popup = true;
             return Ok(NewDay);
         }

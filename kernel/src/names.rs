@@ -96,8 +96,12 @@ fn matching_chars(a: &[char], b: &[char], alo: usize, ahi: usize, blo: usize, bh
 }
 
 /// v1 `normalize_1_and_0`: common OCR confusions in digit fields.
+/// Also "rn" -> "m", the other way round too: Windows OCR reads either for the other
+/// ("Retuming", 2026-12-25), so both sides of a comparison end up with "m" (keys that contain
+/// "rn", like "return", are written "retum").
 pub fn normalize_1_and_0(s: &str) -> String {
-    s.chars()
+    s.replace("rn", "m")
+        .chars()
         .map(|c| match c {
             'i' | 'I' | 'l' | ']' | '[' => '1',
             'O' | 'o' => '0',
