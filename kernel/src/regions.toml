@@ -480,6 +480,16 @@ mobile_dy = 30.0
 # "The battle in progress ended. The valid battle time expired." popup's OK (PC 1024x576, 2026-12-03)
 point = [0.5, 0.727]
 
+# "A new day has begun. Returning to the Lighthouse." popup's OK (PC 1024x576, 2026-12-25)
+[new_day_ok]
+point = [0.5, 0.726]
+mobile_dy = 22
+
+# "You have a battle in progress. Resume?" popup's OK (PC 1024x576, 2026-12-25)
+[resume_battle_ok]
+point = [0.622, 0.809]
+mobile_dy = 22
+
 [season_ending_ok]
 # "The season is ending soon ... Proceed to play this battle?" popup's OK (PC 1024x576, 2026-12-22)
 point = [0.622, 0.817]

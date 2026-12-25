@@ -90,6 +90,7 @@ pub enum State {
     BattleTimeExpired,
     /// "The season is ending soon ... Proceed to play this battle?" (OK)
     SeasonEnding,
+    ResumeBattle,
 }
 
 /// Player lists for joining (v1 friends.txt, hates.txt and the online community list),
@@ -212,6 +213,8 @@ pub struct RaidBot<'a, P: Platform> {
     sa_retry_count: u32,
     refresh_count: u32,
     join_with_strongest_team: bool,
+    /// the NewDay state came from the "Returning to the Lighthouse" popup
+    new_day_popup: bool,
     current_diff_range: Vec<u8>,
     orb_colour: &'static str,
     crys_to_lr_swap_ms: Option<i64>,
@@ -257,6 +260,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             sa_retry_count: 0,
             refresh_count: 0,
             join_with_strongest_team: false,
+            new_day_popup: false,
             current_diff_range: vec![],
             orb_colour: "",
             crys_to_lr_swap_ms: None,
@@ -1110,6 +1114,15 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if err.contains("j01n0ther") || err.contains("t0p1ayth1s") {
             return Ok(SeasonEnding);
         }
+        // "A new day has begun. Returning to the Lighthouse." (PC 2026-12-25, after a QP refill)
+        if err.contains("11ghth0use") || err.contains("newdayhasbegun") {
+            self.new_day_popup = true;
+            return Ok(NewDay);
+        }
+        // "You have a battle in progress. Resume?" (PC 2026-12-25)
+        if err.contains("resume") || err.contains("1npr0gress") {
+            return Ok(ResumeBattle);
+        }
         if has(&err, "w1thy0ur") {
             return Ok(HostSkipPrompt);
         }
@@ -1210,7 +1223,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if has(&nj, "retry") {
             return Ok(NetworkError);
         }
-        if nj.contains("return") {
+        // "Retuming" by Windows OCR (2026-12-25)
+        if nj.contains("return") || nj.contains("retum") {
+            self.new_day_popup = true;
             return Ok(NewDay);
         }
         if nj.contains("0ccurred") {
@@ -1362,6 +1377,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             AssetDownload => self.click_name("asset_download_ok")?,
             BattleTimeExpired => self.click_name("battle_time_expired_ok")?,
             SeasonEnding => self.click_name("season_ending_ok")?,
+            ResumeBattle => self.click_name("resume_battle_ok")?,
             HostSkipPrompt => self.click_name("play_button")?,
             HomeScreenCannotHost | HomeScreenWaitingForFirstGameToFinish => {
                 let now = self.p.now_ms();
@@ -1456,7 +1472,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             FailedToJoin => self.click_name("battle_already_ended_ok")?,
             NewDay => {
                 if g.continue_past_new_day {
-                    self.click_name("battle_already_ended_ok")?;
+                    // battle_already_ended_ok (y 0.77) is just under the "Returning to the
+                    // Lighthouse" popup's OK; the other new-day screen ("Skip") keeps it
+                    let b = if std::mem::take(&mut self.new_day_popup) { "new_day_ok" } else { "battle_already_ended_ok" };
+                    self.click_name(b)?;
                 } else {
                     self.wait(30.0)?;
                 }
@@ -1757,6 +1776,7 @@ pub fn state_name(s: State) -> &'static str {
         AssetDownload => "ASSET_DOWNLOAD",
         BattleTimeExpired => "BATTLE_TIME_EXPIRED",
         SeasonEnding => "SEASON_ENDING",
+        ResumeBattle => "RESUME_BATTLE",
         ConnectionIssue => "CONNECTION_ISSUE",
         HostSkipPrompt => "HOST_SKIP_PROMPT",
         ClaimHostResults => "CLAIM_HOST_RESULTS",
