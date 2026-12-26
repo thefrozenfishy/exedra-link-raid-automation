@@ -327,17 +327,5 @@ class CrysPage(
             .show()
     }
 
-    /** Find the game among the installed launcher apps by its name. */
-    private fun openGame() {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val game = packageManager.queryIntentActivities(launcher, 0).firstOrNull {
-            val label = it.loadLabel(packageManager).toString().lowercase()
-            "exedra" in label || "madoka" in label || "まどドラ" in label
-        }
-        if (game == null) {
-            Toast.makeText(this, "Couldn't find the game; open it yourself", Toast.LENGTH_LONG).show()
-            return
-        }
-        startActivity(packageManager.getLaunchIntentForPackage(game.activityInfo.packageName) ?: return)
-    }
+    private fun openGame() = GameLauncher.open(activity)
 }

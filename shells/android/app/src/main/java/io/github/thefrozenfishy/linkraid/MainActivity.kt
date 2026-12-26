@@ -259,6 +259,12 @@ class MainActivity : Activity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
             }
+            // a cloned copy (Island / work profile, dual apps): which one Start opens
+            if (GameLauncher.games(this@MainActivity).size > 1) {
+                val g = GameLauncher.current(this@MainActivity)
+                para("Game: " + (g?.label ?: "asks when you press Start"), p.muted, 13f)
+                action("Choose which game to open") { GameLauncher.choose(this@MainActivity) { build() } }
+            }
         }
 
         card("2. Settings") { settingsUi() }
@@ -741,19 +747,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** Find the game among the installed launcher apps by its name. */
-    private fun openGame() {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val game = packageManager.queryIntentActivities(launcher, 0).firstOrNull {
-            val label = it.loadLabel(packageManager).toString().lowercase()
-            "exedra" in label || "madoka" in label || "まどドラ" in label
-        }
-        if (game == null) {
-            Toast.makeText(this, "Couldn't find the game; open it yourself", Toast.LENGTH_LONG).show()
-            return
-        }
-        startActivity(packageManager.getLaunchIntentForPackage(game.activityInfo.packageName) ?: return)
-    }
+    private fun openGame() = GameLauncher.open(this)
 
     companion object {
         const val COMMUNITY_URL = "https://raw.githubusercontent.com/thefrozenfishy/exedra-link-raid-automation/main/community.txt"
