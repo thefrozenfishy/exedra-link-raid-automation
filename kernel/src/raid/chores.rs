@@ -94,9 +94,20 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.chores_done_day = Some(game_day(self.p.now_ms()));
         let c = self.s.chores.clone();
         self.info("Daily chores: Magia Box");
+        // the hub right after the login popups is still fading in: a tap then is lost, or its
+        // reward comes up only in the middle of the bulk skip (2026-12-27)
+        self.settle()?;
+        self.wait(1.0)?;
         self.click_name("hub_magia_claim")?;
-        self.wait(2.0)?;
+        // its "Obtained" popup, then back on the hub
+        for _ in 0..8 {
+            self.wait(0.5)?;
+            if !self.at_hub()? {
+                break;
+            }
+        }
         self.continue_until_hub()?;
+        self.settle()?;
 
         self.info("Daily chores: bulk skip");
         self.bulk_skip()?;
@@ -172,9 +183,46 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     fn wait_for_title(&mut self, word: &str, secs: u32) -> PResult<bool> {
         for _ in 0..secs {
             if self.title_has(word)? {
+                // the title comes before the screen's list (Gift Box, 2026-12-27: Claim All was
+                // tapped while it still said "Now Loading" and nothing was claimed)
+                self.settle()?;
                 return Ok(true);
             }
             self.wait(1.0)?;
+        }
+        Ok(false)
+    }
+
+    /// "Now Loading" in the bottom-right corner: the screen isn't ready for taps yet.
+    fn loading(&mut self) -> PResult<bool> {
+        let t = self.text("home_quests_box")?;
+        Ok(t.contains("nowl") || t.contains("loadi") || t.contains("oading"))
+    }
+
+    /// Until "Now Loading" is gone (10 s at most), then a moment for the fade-in.
+    fn settle(&mut self) -> PResult<()> {
+        for _ in 0..20 {
+            if !self.loading()? {
+                break;
+            }
+            self.wait(0.5)?;
+        }
+        self.wait(0.7)
+    }
+
+    /// Taps `button` until `title_region` reads `word`, up to 3 taps 4 s apart: a tap can land
+    /// on a toast ("You restored QP x1552", 2026-12-27: the Kioku quest never opened) or on a
+    /// screen still fading in.
+    fn tap_until(&mut self, button: &str, title_region: &str, word: &str) -> PResult<bool> {
+        for _ in 0..3 {
+            self.click_name(button)?;
+            for _ in 0..8 {
+                self.wait(0.5)?;
+                if self.text(title_region)?.contains(word) {
+                    self.settle()?;
+                    return Ok(true);
+                }
+            }
         }
         Ok(false)
     }
@@ -270,7 +318,9 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
         self.info(format!("Daily chores: adding QP {n} times with cubes"));
         self.click_name("qp_add_ok")?;
+        // the "You restored QP" toast covers the quest cards for a few seconds
         self.wait(3.0)?;
+        self.settle()?;
         Ok(())
     }
 
@@ -281,16 +331,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     /// 5 skips of the Kioku upgrade quest, at the rank it opens on.
     fn kioku_exp(&mut self) -> PResult<()> {
-        self.click_name("kioku_card")?;
-        self.wait(2.0)?;
-        if !self.text("kioku_quest_title")?.contains("upgrade") {
+        if !self.tap_until("kioku_card", "kioku_quest_title", "upgrade")? {
             self.info("Daily chores: the Kioku quest didn't open");
             return Ok(());
         }
         // the rank stays where it was left: everyone has it at the top rank
-        self.click_name("kioku_skip")?;
-        self.wait(2.0)?;
-        if !self.text("skips_title")?.contains("skips") {
+        if !self.tap_until("kioku_skip", "skips_title", "skips")? {
             self.info("Daily chores: the skip count didn't open (no QP?)");
             self.click_name("chores_close")?;
             return self.wait(1.5);
@@ -331,7 +377,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             tries[i] += 1;
             self.info(format!("Missions: {} has a reward to claim", tabs[i].trim_start_matches("missions_")));
             self.click_name(tabs[i])?;
-            self.wait(1.5)?;
+            self.wait(1.0)?;
+            self.settle()?;
             self.click_name("missions_claim_all")?;
             self.wait(2.5)?;
             // the reward popup
