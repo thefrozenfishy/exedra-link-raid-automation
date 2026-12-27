@@ -591,9 +591,11 @@ class MainActivity : Activity() {
 
     /** The newer release and its changes (shells/cli/src/update.rs does the same on PC: keep the two in step). */
     private data class Change(val title: String, val body: String)
-    private data class Update(val latest: String, val url: String, val dev: Boolean, val changes: List<Change>, val more: Int)
+    private data class Update(val latest: String, val url: String, val dev: Boolean, val changes: List<Change>, val more: Int, val rest: List<Change>)
 
     private var update: Update? = null
+    /** "…and N more" was tapped: every change is listed (until "Show fewer"). */
+    private var allChanges = false
     private var bannerSlot: LinearLayout? = null
 
     /** Whether the banner lists the changes (else just its two lines): open until hidden, remembered. */
@@ -635,7 +637,16 @@ class MainActivity : Activity() {
             })
             if (open) {
                 for (c in u.changes) box.addView(Look.text(this, p, "• ${c.title}", 13f, p.text))
-                if (u.more > 0) box.addView(Look.text(this, p, "…and ${u.more} more", 12f, p.muted))
+                if (u.more > 0) {
+                    if (allChanges) for (c in u.rest) box.addView(Look.text(this, p, "• ${c.title}", 13f, p.text))
+                    box.addView(Look.text(this, p, if (allChanges) "Show fewer" else "…and ${u.more} more", 12f, p.muted).apply {
+                        paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                        setOnClickListener {
+                            allChanges = !allChanges
+                            showUpdateBanner()
+                        }
+                    })
+                }
             }
         }
         slot.addView(box)
@@ -712,7 +723,8 @@ class MainActivity : Activity() {
                         }
                     }
                     Update("v$latest", "https://github.com/thefrozenfishy/exedra-link-raid-automation/releases/tag/$tag", dev,
-                        list.take(SHOWN).map { splitMessage(it.third) }, maxOf(0, list.size - SHOWN))
+                        list.take(SHOWN).map { splitMessage(it.third) }, maxOf(0, list.size - SHOWN),
+                        list.drop(SHOWN).map { splitMessage(it.third) })
                 }
             } catch (e: Exception) {
                 null

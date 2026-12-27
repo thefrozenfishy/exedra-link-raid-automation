@@ -36,6 +36,8 @@ pub struct Update {
     pub changes: Vec<Change>,
     /// changes missing beyond the ones listed
     pub more: usize,
+    /// those `more` changes, newest first ("…and N more" opens them)
+    pub rest: Vec<Change>,
 }
 
 /// "v198" / "version-198" -> 198; None for dev builds.
@@ -122,6 +124,7 @@ pub fn check(version: &str, get: impl Fn(&str) -> Option<String>) -> Option<Upda
         dev,
         changes: code.iter().take(SHOWN).map(|c| split_message(&c.message)).collect(),
         more,
+        rest: code.iter().skip(SHOWN).map(|c| split_message(&c.message)).collect(),
     })
 }
 

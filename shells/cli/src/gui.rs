@@ -823,10 +823,26 @@ pub fn update_banner(ui: &mut egui::Ui, u: &crate::update::Update) {
                 ui.label(RichText::new(format!("• {}", c.title)).color(TEXT).size(12.0));
             }
             if u.more > 0 {
-                ui.label(RichText::new(format!("…and {} more", u.more)).color(MUTED).size(11.0));
+                use std::sync::atomic::Ordering;
+                if ALL_CHANGES.load(Ordering::Relaxed) {
+                    for c in &u.rest {
+                        ui.label(RichText::new(format!("• {}", c.title)).color(TEXT).size(12.0));
+                    }
+                }
+                let t = if ALL_CHANGES.load(Ordering::Relaxed) { "Show fewer".to_string() } else { format!("…and {} more", u.more) };
+                if ui
+                    .add(egui::Label::new(RichText::new(t).color(MUTED).size(11.0).underline()).sense(Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    ALL_CHANGES.fetch_xor(true, Ordering::Relaxed);
+                }
             }
         });
 }
+
+/// "…and N more" was clicked: the banner lists every change (until "Show fewer").
+static ALL_CHANGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the update banner lists the changes (else just its two lines): 0 not read yet, 1 open, 2 hidden.
 static UPDATE_DETAILS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
