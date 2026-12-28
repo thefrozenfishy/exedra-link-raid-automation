@@ -1073,6 +1073,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             return Ok(PlayJoinScreen);
         }
         if self.text01("result_box")?.contains("1v1") {
+            // the crys result's last page also shows the "Lvl." column, with Back | Retry under
+            // it: ResultsScreen's tap (join_back_box's bottom-right corner) lands on Back, which
+            // ended a Multi-Play run of skip tickets (2026-12-28)
+            let retry = self.text01("crys_retry_box")?;
+            if retry.contains("etry") || retry.contains("retr") {
+                return Ok(CrysRetryScreen);
+            }
             return Ok(ResultsScreen);
         }
         let host_end = self.text("join_back_box")?;
@@ -1425,8 +1432,16 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                         self.screenshot("gold_drops", None)?;
                     }
                 }
-                self.click_corner("join_back_box", Corner::BottomRight)?;
-                self.click_corner("join_back_box", Corner::TopLeft)?;
+                if state == CrysResultsScreen {
+                    // "Result" is read while the last page's Back | Retry are still fading in:
+                    // join_back_box's corners are on Back, which ended a Multi-Play run of skip
+                    // tickets (2026-12-28). A tap on the kioku instead turns the page and hits no
+                    // button.
+                    self.click_name("crys_result_tap")?;
+                } else {
+                    self.click_corner("join_back_box", Corner::BottomRight)?;
+                    self.click_corner("join_back_box", Corner::TopLeft)?;
+                }
             }
             CrysRetryScreen => {
                 self.click_corner("crys_retry_box", Corner::TopLeft)?;

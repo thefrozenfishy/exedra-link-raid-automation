@@ -89,6 +89,11 @@ rect = [0.55, 0.86, 0.65, 0.93]
 [follow_box]
 rect = [0.56, 0.87, 0.67, 0.92]
 
+# a tap on the kioku standing left of the crys result panel: turns the result page, and on the
+# last page (Back | Retry) it's on neither button
+[crys_result_tap]
+point = [0.3, 0.45]
+
 [crys_retry_box]
 rect = [0.87, 0.86, 0.94, 0.93]
 # "Retry" on the last result page (and v1's "Quests" check): right-anchored and lower on a 20:9
