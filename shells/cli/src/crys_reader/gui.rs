@@ -552,6 +552,10 @@ impl App {
             if let Some((p, _)) = self.files.get(i).cloned() {
                 self.remove_ui(ui, &p);
             }
+        } else if small_button(ui, "Open folder").clicked() {
+            // where the readings go
+            std::fs::create_dir_all(super::EXPORT_DIR).ok();
+            open_folder(Path::new(super::EXPORT_DIR));
         }
 
         section(ui, "Options");
@@ -583,6 +587,9 @@ impl App {
             None => {
                 if small_button(ui, "Send this file to the Toolbox").clicked() {
                     send_to_toolbox(file);
+                }
+                if small_button(ui, "Open folder").clicked() {
+                    open_folder(file);
                 }
                 if small_button(ui, "Remove kioku (to read them again)…").clicked() {
                     let mut names: Vec<String> = super::load_result_file(file).keys().cloned().collect();
@@ -755,16 +762,25 @@ fn send_to_toolbox(f: &Path) {
     }
 }
 
+/// Explorer at `f`: a folder opens, a file opens its folder with the file selected.
 fn open_folder(f: &Path) {
-    let abs = std::fs::canonicalize(f).unwrap_or_else(|_| f.to_path_buf());
+    // absolute, next to the exe: a relative path is read from Explorer's own folder
+    let abs = std::fs::canonicalize(f).unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(f));
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let s = abs.display().to_string();
         let s = s.trim_start_matches(r"\\?\").to_string();
-        let _ = std::process::Command::new("explorer").arg(format!("/select,{s}")).spawn();
+        // raw: Rust would quote the whole "/select,C:\exedra macros\..." when the path has a
+        // space, Explorer doesn't understand that and opens Documents (2026-12-30)
+        let arg = if abs.is_dir() { format!("\"{s}\"") } else { format!("/select,\"{s}\"") };
+        let _ = std::process::Command::new("explorer").raw_arg(arg).spawn();
     }
     #[cfg(not(windows))]
-    let _ = std::process::Command::new("xdg-open").arg(abs.parent().unwrap_or(Path::new("."))).spawn();
+    {
+        let dir = if abs.is_dir() { abs.clone() } else { abs.parent().map(Path::to_path_buf).unwrap_or_default() };
+        let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    }
 }
 
 impl eframe::App for App {
