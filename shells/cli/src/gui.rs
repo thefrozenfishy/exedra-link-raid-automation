@@ -304,7 +304,7 @@ impl App {
         self.bubble = b;
         self.size = Vec2::ZERO; // re-measured next frame
         ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if b { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal }));
-        self.move_to = if b { self.saved.bubble } else { self.saved.app };
+        self.move_to = sane_pos(if b { self.saved.bubble } else { self.saved.app });
         if b && self.saved.bubble.is_none() {
             self.placed_bubble = false; // first time: onto the game
         }
@@ -952,14 +952,21 @@ impl eframe::App for App {
         }
         // remember where each form was dragged
         if let Some(r) = ctx.input(|i| i.viewport().outer_rect) {
-            let pos = Some((r.min.x, r.min.y));
+            let pos = sane_pos(Some((r.min.x, r.min.y)));
             let slot = if self.bubble { &mut self.saved.bubble } else { &mut self.saved.app };
-            if self.move_to.is_none() && *slot != pos && !ctx.input(|i| i.pointer.any_down()) && self.size != Vec2::ZERO {
+            if pos.is_some() && self.move_to.is_none() && *slot != pos && !ctx.input(|i| i.pointer.any_down()) && self.size != Vec2::ZERO {
                 *slot = pos;
                 store_saved(&self.saved);
             }
         }
     }
+}
+
+/// A saved window position, or None when it's off every screen: Windows reports about
+/// (-32000, -32000) for a minimized window, and a run that saved that opened the next time off
+/// screen, only its console showing (2026-12-30: crys reader at -31988, -31988).
+pub fn sane_pos(p: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    p.filter(|(x, y)| x.abs() < 16000.0 && y.abs() < 16000.0)
 }
 
 /// An element's icon (shells/cli/assets/elements, the Toolbox's icons), loaded once per app.
@@ -993,7 +1000,7 @@ pub fn viewport() -> egui::ViewportBuilder {
         .with_transparent(true)
         .with_resizable(false)
         .with_inner_size(APP)
-        .with_position(saved.app.unwrap_or((80.0, 80.0)))
+        .with_position(sane_pos(saved.app).unwrap_or((80.0, 80.0)))
 }
 
 /// The window/taskbar icon: the exe's icon.ico.

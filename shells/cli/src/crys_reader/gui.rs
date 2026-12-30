@@ -835,7 +835,7 @@ impl eframe::App for App {
         // remember where it was dragged
         if let Some(r) = ctx.input(|i| i.viewport().outer_rect) {
             let pos = (r.min.x, r.min.y);
-            if self.saved.pos != Some(pos) && !ctx.input(|i| i.pointer.any_down()) {
+            if crate::gui::sane_pos(Some(pos)).is_some() && self.saved.pos != Some(pos) && !ctx.input(|i| i.pointer.any_down()) {
                 self.saved.pos = Some(pos);
                 store_saved(&self.saved);
             }
@@ -853,7 +853,7 @@ pub fn viewport() -> egui::ViewportBuilder {
         .with_resizable(false)
         .with_always_on_top()
         .with_inner_size([PANEL_W, 300.0])
-        .with_position(saved.pos.unwrap_or((40.0, 40.0)))
+        .with_position(crate::gui::sane_pos(saved.pos).unwrap_or((40.0, 40.0)))
 }
 
 
