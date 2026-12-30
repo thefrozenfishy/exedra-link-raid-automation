@@ -68,17 +68,66 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// the reset, or a reset while the game was closed). Once per game day: if a chore failed and
     /// the dot stays, the bot doesn't loop.
     pub(super) fn chores_dot(&mut self) -> PResult<bool> {
-        if !self.s.chores.daily_chores || self.chores_done_day == Some(game_day(self.p.now_ms())) {
+        if !self.s.chores.daily_chores {
             return Ok(false);
         }
-        let r = self.rect("hub_bulk_skip_dot");
-        let c = self.frame()?.mean_rgb(r);
-        self.debug(format!("hub_bulk_skip_dot {c:?}"));
-        if c.r - c.g > 0.2 {
-            self.info("Daily chores: the daily multiplay icon has its red dot, doing the chores");
-            return Ok(true);
+        let now = self.p.now_ms();
+        // the QP chores (bulk skip, QP from cubes, kioku EXP) once a game day: by the reset, or
+        // the red dot on Bulk Skip (today's skips unused)
+        let qp = self.chores_due
+            || (self.chores_done_day != Some(game_day(now)) && self.red_dot("hub_bulk_skip_dot")?);
+        // the rest whenever its own red dot is lit (2026-12-30: "if I open any pvp screen and
+        // start I want it to actually play the pvp"), at most every half hour each, so a dot that
+        // stays (all opponents on the no-fight list) doesn't loop
+        let dot = |bot: &mut Self, i: usize, region: &str, on: bool| -> PResult<bool> {
+            if !on || bot.chores_tried[i].is_some_and(|t| now.saturating_sub(t) < 30 * 60 * 1000) {
+                return Ok(false);
+            }
+            bot.red_dot(region)
+        };
+        let pvp_on = self.s.chores.pvp;
+        let w = Want {
+            qp,
+            magia: dot(self, 0, "hub_magia_dot", true)?,
+            pvp: dot(self, 1, "hub_pvp_dot", pvp_on)?,
+            missions: dot(self, 2, "hub_missions_dot", true)?,
+            gift: dot(self, 3, "hub_gift_dot", true)?,
+        };
+        if !(w.qp || w.magia || w.pvp || w.missions || w.gift) {
+            return Ok(false);
         }
-        Ok(false)
+        self.info(format!("Daily chores due: {}", w.names()));
+        self.chores_want = Some(w);
+        Ok(true)
+    }
+
+    /// The bot found a screen it has no state for: if it's a chore's (opened by the player before
+    /// starting), do that chore there and go home. Ok(true) when it did.
+    pub(super) fn chore_screen(&mut self) -> PResult<bool> {
+        if !self.s.chores.daily_chores {
+            return Ok(false);
+        }
+        let t = self.text("chores_screen_title")?;
+        if t.contains("playermatch") && self.s.chores.pvp {
+            self.info("On Player Match: playing the PvP chore");
+            self.chores_tried[1] = Some(self.p.now_ms());
+            self.pvp_here()?;
+        } else if t.contains("missions") {
+            self.info("On Missions: claiming them");
+            self.chores_tried[2] = Some(self.p.now_ms());
+            self.settle()?;
+            self.missions()?;
+            self.chores_home()?;
+        } else if t.contains("giftbox") || t.contains("gift") {
+            self.info("On the Gift Box: claiming it");
+            self.chores_tried[3] = Some(self.p.now_ms());
+            self.settle()?;
+            self.gift_claim()?;
+            self.chores_home()?;
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     /// Do the chores at the next hub without waiting for a reset (PC `--chores-now`, to test them).
@@ -90,63 +139,76 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// From the hub: every chore, then on to farming. Errors from the platform (stop, window
     /// gone) end the run as usual; a screen that doesn't show only skips its step.
     pub(super) fn daily_chores(&mut self) -> PResult<()> {
-        self.chores_due = false;
-        self.chores_done_day = Some(game_day(self.p.now_ms()));
+        let w = self.chores_want.take().unwrap_or(Want { qp: true, magia: true, pvp: true, missions: true, gift: true });
+        let now = self.p.now_ms();
         let c = self.s.chores.clone();
-        self.info("Daily chores: Magia Box");
+        if w.qp {
+            self.chores_due = false;
+            self.chores_done_day = Some(game_day(now));
+        }
         // the hub right after the login popups is still fading in: a tap then is lost, or its
         // reward comes up only in the middle of the bulk skip (2026-12-27)
         self.settle()?;
         self.wait(1.0)?;
-        self.click_name("hub_magia_claim")?;
-        // its "Obtained" popup, then back on the hub
-        for _ in 0..8 {
-            self.wait(0.5)?;
-            if !self.at_hub()? {
-                break;
-            }
-        }
-        self.continue_until_hub()?;
-        self.settle()?;
-
-        self.info("Daily chores: bulk skip");
-        self.bulk_skip()?;
-
-        if c.kioku_exp_qp || c.qp_cubes {
-            self.click_name("quests_button")?;
-            self.wait(1.0)?;
-            self.click_name("upgrade_button")?;
-            if self.wait_for_title("upgrade", 15)? {
-                if c.qp_cubes {
-                    self.info("Daily chores: QP from cubes");
-                    self.qp_from_cubes()?;
+        if w.magia || w.qp {
+            self.chores_tried[0] = Some(now);
+            self.info("Daily chores: Magia Box");
+            self.click_name("hub_magia_claim")?;
+            // its "Obtained" popup, then back on the hub
+            for _ in 0..8 {
+                self.wait(0.5)?;
+                if !self.at_hub()? {
+                    break;
                 }
-                if c.kioku_exp_qp {
-                    self.info("Daily chores: kioku EXP");
-                    self.kioku_exp()?;
-                }
-            } else {
-                self.info("Daily chores: Upgrade Quests didn't open, skipping QP and kioku EXP");
             }
+            self.continue_until_hub()?;
+            self.settle()?;
         }
 
-        if c.pvp {
+        if w.qp {
+            self.info("Daily chores: bulk skip");
+            self.bulk_skip()?;
+            if c.kioku_exp_qp || c.qp_cubes {
+                self.click_name("quests_button")?;
+                self.wait(1.0)?;
+                self.click_name("upgrade_button")?;
+                if self.wait_for_title("upgrade", 15)? {
+                    if c.qp_cubes {
+                        self.info("Daily chores: QP from cubes");
+                        self.qp_from_cubes()?;
+                    }
+                    if c.kioku_exp_qp {
+                        self.info("Daily chores: kioku EXP");
+                        self.kioku_exp()?;
+                    }
+                } else {
+                    self.info("Daily chores: Upgrade Quests didn't open, skipping QP and kioku EXP");
+                }
+            }
+        }
+
+        if c.pvp && (w.pvp || w.qp) {
+            self.chores_tried[1] = Some(now);
             self.info("Daily chores: PvP");
             // from the hub (Upgrade Quests has no Player Match button)
             self.chores_home()?;
             self.pvp()?;
         }
 
-        self.info("Daily chores: missions");
-        if self.open_from_hub("missions_icon", "missions")? {
-            self.missions()?;
+        if w.missions || w.qp {
+            self.chores_tried[2] = Some(now);
+            self.info("Daily chores: missions");
+            if self.open_from_hub("missions_icon", "missions")? {
+                self.missions()?;
+            }
         }
 
-        self.info("Daily chores: gift box");
-        if self.open_from_hub("gift_icon", "gift")? {
-            self.click_name("gift_claim_all")?;
-            self.wait(2.0)?;
-            self.continue_until_title("gift")?;
+        if w.gift || w.qp {
+            self.chores_tried[3] = Some(now);
+            self.info("Daily chores: gift box");
+            if self.open_from_hub("gift_icon", "gift")? {
+                self.gift_claim()?;
+            }
         }
 
         self.chores_home()?;
@@ -160,6 +222,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         } else {
             self.info("Daily chores done, going to link raid");
         }
+        Ok(())
+    }
+
+    fn gift_claim(&mut self) -> PResult<()> {
+        self.click_name("gift_claim_all")?;
+        self.wait(2.0)?;
+        self.continue_until_title("gift")?;
         Ok(())
     }
 
@@ -407,6 +476,24 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     }
 }
 
+/// Which chores the hub's red dots (or the reset) asked for.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Want {
+    /// bulk skip, QP from cubes, kioku EXP: once a game day
+    pub qp: bool,
+    pub magia: bool,
+    pub pvp: bool,
+    pub missions: bool,
+    pub gift: bool,
+}
+
+impl Want {
+    fn names(&self) -> String {
+        let all = [(self.qp, "QP chores"), (self.magia, "Magia Box"), (self.pvp, "PvP"), (self.missions, "missions"), (self.gift, "gift box")];
+        all.iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(", ")
+    }
+}
+
 impl<'a, P: Platform> RaidBot<'a, P> {
     /// A red notification dot fills the region.
     fn red_dot(&mut self, name: &str) -> PResult<bool> {
@@ -447,13 +534,21 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     fn pvp(&mut self) -> PResult<()> {
         let c = self.s.chores.clone();
         let tiers = c.pvp_tiers();
-        let mut no_fight = parse_name_list(&self.p.load_text(PVP_NO_FIGHT_FILE).unwrap_or_default());
+        let no_fight = parse_name_list(&self.p.load_text(PVP_NO_FIGHT_FILE).unwrap_or_default());
         self.info(format!("PvP: opponents worth {tiers:?}, {} players on the no-fight list", no_fight.len()));
         self.click_name("hub_player_match")?;
         if !self.wait_for_title("match", 15)? {
             self.info("PvP: Player Match didn't open, skipping it");
             return self.chores_home();
         }
+        self.pvp_here()
+    }
+
+    /// The PvP chore from the Player Match screen, then back to the hub.
+    fn pvp_here(&mut self) -> PResult<()> {
+        let c = self.s.chores.clone();
+        let tiers = c.pvp_tiers();
+        let mut no_fight = parse_name_list(&self.p.load_text(PVP_NO_FIGHT_FILE).unwrap_or_default());
         for _ in 0..5 {
             // the red dot on Play is there while free plays are left (gone at 0). The count itself
             // read badly (a lone teal "1"), and right after the title the screen was still fading

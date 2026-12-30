@@ -95,8 +95,8 @@ Swaps between crys farming and link raid when QP or LP runs out, so both are far
 
 ### Daily chores
 
-Off by default. Once a day, right after the daily reset (when it clicks through the login
-rewards), it does the daily chores from the home screen, then goes back to farming:
+Off by default. On the home screen it does the chores that have something to do, then goes back
+to farming:
 
 * collects the Magia Box and bulk skips the event quests (Bulk Skip, the icon right of your
   character);
@@ -113,12 +113,15 @@ rewards), it does the daily chores from the home screen, then goes back to farmi
   plays are left. With **Avoid players it
   lost to** (on by default) every match goes into `pvp_log.txt` and players it lost to are added
   to the no-fight list;
-* claims every mission tab (Daily, Weekly, Challenges, Limited Time, Union, Link Raid, then Daily
-  again for "clear all daily missions"), the Monthly Missions and the gift box;
+* claims the missions (every tab with a red dot, until none is left, then the Monthly Missions)
+  and the gift box;
 * **Then go to**: link raid (as after any reset) or crys farming.
 
-It only runs at a reset it sees, at most once per game day, so restarting the tool doesn't buy
-the kioku EXP twice. To try it without waiting for the reset (Windows), start
+The QP chores (bulk skip, QP from cubes, kioku EXP) run once a game day: after the reset, or when
+the Bulk Skip icon has its red dot, so restarting the tool doesn't buy the kioku EXP twice. The
+Magia Box, PvP, missions and gift box run whenever their icon on the home screen has a red dot
+(at most every half hour each), and if you start the tool on Player Match, Missions or the Gift
+Box it does that one right there. To try them all without waiting (Windows), start
 `link_raid_automation.exe --chores-now` from the home screen.
 
 ### Other

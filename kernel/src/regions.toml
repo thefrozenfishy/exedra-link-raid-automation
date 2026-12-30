@@ -590,6 +590,24 @@ point = [0.78, 0.15]
 ax = 1.0
 
 # the red dot at the Bulk Skip icon's top right: there while today's skips are unused
+# the other hub red dots (PC 1024x576 2026-12-22): Magia Box quick claim, Player Match,
+# Missions and Gift Box icons
+[hub_magia_dot]
+rect = [0.075, 0.511, 0.083, 0.525]
+ax = 0.0
+
+[hub_pvp_dot]
+rect = [0.257, 0.805, 0.267, 0.819]
+ax = 0.0
+
+[hub_missions_dot]
+rect = [0.848, 0.014, 0.856, 0.028]
+ax = 1.0
+
+[hub_gift_dot]
+rect = [0.907, 0.015, 0.915, 0.029]
+ax = 1.0
+
 [hub_bulk_skip_dot]
 rect = [0.789, 0.121, 0.797, 0.132]
 ax = 1.0

@@ -228,6 +228,10 @@ pub struct RaidBot<'a, P: Platform> {
     chores_due: bool,
     /// the game day the chores were last done in this run
     chores_done_day: Option<i64>,
+    /// what the hub's red dots asked for at the last look (see chores.rs)
+    chores_want: Option<chores::Want>,
+    /// when each red-dot chore (Magia Box, PvP, missions, gift box) was last tried, ms
+    chores_tried: [Option<i64>; 4],
 }
 
 /// Which corner of a rect v1 clicked (`click(box[0], box[1])` / `click(box[2], box[3])`).
@@ -269,6 +273,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             great_hunt: false,
             chores_due: false,
             chores_done_day: None,
+            chores_want: None,
+            chores_tried: [None; 4],
         };
         bot.boss_offset = bot.current_boss_offset();
         Ok(bot)
@@ -1422,6 +1428,8 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 self.info("Hosting a game...");
                 self.start_play(true)?;
             }
+            // a chore screen the player opened (Player Match, Missions, Gift Box): do it there
+            NoAction if self.chore_screen()? => {}
             NoAction => self.wait(5.0)?,
             CrysFailed => self.click_name("host_screen_button")?,
             ResultsScreen | CrysResultsScreen => {
