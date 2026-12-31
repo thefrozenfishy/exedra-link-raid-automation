@@ -26,7 +26,7 @@ use crate::settings::{Resolved, Settings, EX_DIFF, LP_REFILLS_A_DAY, QP_REFILLS_
 use crate::vision::{self, Frame, Hsv, Rgb};
 use image::imageops::FilterType;
 
-mod chores;
+pub mod chores;
 
 /// The screens v1 tells apart (`CurrentState`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

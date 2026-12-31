@@ -350,20 +350,13 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
     }
 
-    /// The stage list's text lines, read at twice the size: Windows OCR missed the small
-    /// "BATTLE" under the stage number (2026-12-31).
-    fn event_stage_lines(&mut self) -> PResult<Vec<exedra_core::platform::TextLine>> {
-        let r = self.rect("event_stage_list");
-        let f = self.frame()?.crop(r);
-        let rgba = image::RgbaImage::from_raw(f.width, f.height, f.rgba).expect("frame");
-        let up = image::imageops::resize(&rgba, f.width * 2, f.height * 2, FilterType::CatmullRom);
-        let img = Frame::new(up.width(), up.height(), up.into_raw());
-        let mut lines = self.p.ocr_lines(&img)?;
-        for l in &mut lines {
-            l.rect = PxRect { x0: r.x0 + l.rect.x0 / 2.0, y0: r.y0 + l.rect.y0 / 2.0, x1: r.x0 + l.rect.x1 / 2.0, y1: r.y0 + l.rect.y1 / 2.0 };
-        }
-        self.debug(format!("event stages: {:?}", lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()));
-        Ok(lines)
+    /// The stage list's rows by colour, top to bottom: ('B', top, bottom, x) for a red battle row,
+    /// 'S' for a yellow story row (locked rows are dark grey and left out).
+    fn event_rows(&mut self) -> PResult<Vec<(char, f32, f32, f32)>> {
+        let scan = self.rect("event_row_scan");
+        let x_top = (scan.x0 + scan.x1) / 2.0;
+        let h = self.layout.height as f32;
+        Ok(event_rows_in(self.frame()?, x_top, h))
     }
 
     /// The free plays left of the event on screen ("4 / 5", top right).
@@ -405,31 +398,38 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// there's none on screen or it didn't come back to the list.
     fn event_battle(&mut self, team: &str) -> PResult<bool> {
         // the rows slide in, and a just-unlocked one plays its "A new battle is now unlocked"
-        // first (2026-12-31: read at once, only "10"s): look up to 4 times
+        // first (2026-12-31: read at once, nothing): look up to 4 times
         let mut next = None;
         for i in 0..4 {
             self.wait(if i == 0 { 2.0 } else { 1.5 })?;
-            let lines = self.event_stage_lines()?;
-            let row_h = self.layout.height as f32 * 0.19;
-            let low = |l: &exedra_core::platform::TextLine| l.text.to_lowercase();
-            next = lines
-                .iter()
-                .filter(|l| low(l).contains("battle") || low(l).contains("batt") || low(l).contains("attle"))
-                .find(|b| {
-                    // "CLEAR" sits over the row's left end, ~0.11 of the height above "BATTLE"
-                    !lines.iter().any(|c| low(c).contains("clea") && c.rect.y1 <= b.rect.y1 && b.rect.y0 - c.rect.y1 < row_h * 0.7)
-                })
-                .cloned();
+            let rows = self.event_rows()?;
+            self.debug(format!("event rows (B battle, S story): {rows:?}"));
+            for (kind, top, bot, x) in rows {
+                if kind != 'B' {
+                    continue; // the yellow story rows are never touched
+                }
+                // a cleared row ("CLEAR") has its reward gem dimmed with a tick; an open one's
+                // gem is bright magenta (CLEAR itself OCRs badly over the picture)
+                let h = self.layout.height as f32;
+                let w16 = h * 16.0 / 9.0;
+                let open = event_row_open(self.frame()?, top, bot, x, h);
+                self.debug(format!("event battle row {top:.0}-{bot:.0}: {}", if open { "open" } else { "cleared" }));
+                if !open {
+                    continue;
+                }
+                next = Some((x - 0.06 * w16, (top + bot) / 2.0));
+                break;
+            }
             if next.is_some() {
                 break;
             }
         }
-        let Some(b) = next else {
+        let Some((x, y)) = next else {
             self.info("Event quests: no open battle on screen");
             return Ok(false);
         };
-        self.info(format!("Event quests: playing the battle at y {:.0}", b.rect.y0));
-        self.act(Action::Tap { x: (b.rect.x0 + b.rect.x1) / 2.0, y: (b.rect.y0 + b.rect.y1) / 2.0 })?;
+        self.info(format!("Event quests: playing the battle row at y {y:.0}"));
+        self.act(Action::Tap { x, y })?;
         self.wait(1.5)?;
         if !self.text("event_dialog")?.contains("sugg") {
             self.info("Event quests: the battle's window didn't open");
@@ -702,6 +702,104 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         }
         Ok(())
     }
+}
+
+/// [`RaidBot::event_rows`] on a frame: read down a line through the rows' middles, `x_top` at y
+/// 0.2 of the game height `h`, leaning left 0.1 of the width per screen height (PC 2026-12-31:
+/// battle rows hue ~3, story rows ~30, the pink picture between them ~345 with more blue than
+/// green, locked rows dark).
+pub fn event_rows_in(f: &Frame, x_top: f32, h: f32) -> Vec<(char, f32, f32, f32)> {
+    let w16 = h * 16.0 / 9.0;
+    let (fw, fh) = (f.width as i32, f.height as i32);
+    let px = |x: i32, y: i32| -> [f32; 3] {
+        let i = ((y.clamp(0, fh - 1) * fw + x.clamp(0, fw - 1)) * 4) as usize;
+        [f.rgba[i] as f32 / 255.0, f.rgba[i + 1] as f32 / 255.0, f.rgba[i + 2] as f32 / 255.0]
+    };
+    let step = (h / 192.0).max(1.0);
+    let mut kinds = vec![];
+    let mut y = 0.07 * h;
+    while y < 0.995 * h {
+        let x = x_top - 0.1 * w16 * (y / h - 0.2);
+        let mut sum = [0.0f32; 3];
+        let mut n = 0.0;
+        for dy in -2..=2 {
+            for dx in -3..=3 {
+                let p = px(x as i32 + dx, y as i32 + dy);
+                for k in 0..3 {
+                    sum[k] += p[k];
+                }
+                n += 1.0;
+            }
+        }
+        let [r, g, b] = [sum[0] / n, sum[1] / n, sum[2] / n];
+        let (hue, sat, val) = hsv(r, g, b);
+        let k = if val < 0.4 {
+            'L'
+        } else if (hue >= 350.0 || hue <= 12.0) && sat > 0.2 && val < 0.8 && b <= g + 0.03 {
+            'B'
+        } else if (22.0..=40.0).contains(&hue) && sat > 0.2 && val < 0.8 {
+            'S'
+        } else {
+            '.'
+        };
+        kinds.push((k, y, x));
+        y += step;
+    }
+    let mut rows = vec![];
+    let mut i = 0;
+    while i < kinds.len() {
+        let mut j = i;
+        while j < kinds.len() && kinds[j].0 == kinds[i].0 {
+            j += 1;
+        }
+        // a row is ~0.12 of the height: at least 0.03 of one kind
+        if (kinds[i].0 == 'B' || kinds[i].0 == 'S') && kinds[j - 1].1 - kinds[i].1 >= 0.03 * h {
+            rows.push((kinds[i].0, kinds[i].1, kinds[j - 1].1, kinds[i].2));
+        }
+        i = j;
+    }
+    rows
+}
+
+/// Whether a battle row from [`event_rows_in`] is still to play: its reward gem, right of the
+/// scan line, is bright magenta (PC 2026-12-31: ~390 such px of ~12000 open, 0 cleared).
+pub fn event_row_open(f: &Frame, top: f32, bot: f32, x_top_of_row: f32, h: f32) -> bool {
+    let w16 = h * 16.0 / 9.0;
+    // the scan line at the row's middle
+    let x = x_top_of_row - 0.1 * w16 * ((bot - top) / 2.0 / h);
+    let (x0, x1) = ((x + 0.02 * w16) as i32, (x + 0.12 * w16) as i32);
+    let (y0, y1) = ((top - 0.02 * h) as i32, (bot + 0.06 * h) as i32);
+    let (fw, fh) = (f.width as i32, f.height as i32);
+    let (mut mag, mut all) = (0u32, 0u32);
+    for y in y0.max(0)..y1.min(fh) {
+        for xx in x0.max(0)..x1.min(fw) {
+            let i = ((y * fw + xx) * 4) as usize;
+            let (hue, sat, val) = hsv(f.rgba[i] as f32 / 255.0, f.rgba[i + 1] as f32 / 255.0, f.rgba[i + 2] as f32 / 255.0);
+            all += 1;
+            if (280.0..325.0).contains(&hue) && sat > 0.3 && val > 0.75 {
+                mag += 1;
+            }
+        }
+    }
+    all > 0 && mag as f32 / all as f32 > 0.01
+}
+
+/// Hue (degrees), saturation, value of an RGB colour (0..1).
+fn hsv(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    let mx = r.max(g).max(b);
+    let mn = r.min(g).min(b);
+    let d = mx - mn;
+    let h = if d == 0.0 {
+        0.0
+    } else if mx == r {
+        60.0 * (((g - b) / d) % 6.0)
+    } else if mx == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    let h = if h < 0.0 { h + 360.0 } else { h };
+    (h, if mx == 0.0 { 0.0 } else { d / mx }, mx)
 }
 
 /// Which chores the hub's red dots (or the reset) asked for.
