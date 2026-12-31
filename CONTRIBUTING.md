@@ -17,8 +17,10 @@ the code (`core/`, `kernel/`, `crys/`, `shells/`) is written for a player, not a
   - Not: `Host level: fall back to the Lvl. label when host_difficulty reads empty`
 - Keep it to one line, about 80 characters at most. Region names, OCR scores and other technical
   detail go in the description (the lines after a blank line), which the banner doesn't show.
-- One change per commit where you can. A follow-up fix to something not yet released belongs in
-  that commit (amend or squash), not in a second one the banner would list.
+- One change per commit where you can. A follow-up fix or tweak to something not yet pushed
+  belongs in that commit (amend or squash), not in a second one the banner would list. Where
+  that isn't possible, give the follow-up an `Internal:` title, so the list users see stays short
+  and only shows changes that matter to them.
 
 Merge commits are never shown, and neither are commits outside the code folders (boss schedule,
 community list, docs).

@@ -120,6 +120,10 @@ pub struct Chores {
     pub pvp_avoid_losses: bool,
     /// fight an opponent whose name doesn't read (it can't be checked against the list)
     pub pvp_fight_unreadable: bool,
+    /// play the event quests' free plays (the next uncleared battle of each event)
+    pub events: bool,
+    /// the team for them; empty: the kill team
+    pub event_team: String,
 }
 
 impl Default for Chores {
@@ -134,6 +138,8 @@ impl Default for Chores {
             pvp_lower: true,
             pvp_avoid_losses: true,
             pvp_fight_unreadable: true,
+            events: true,
+            event_team: String::new(),
         }
     }
 }
@@ -351,6 +357,8 @@ impl Settings {
             ("chores", "pvp_lower") => self.chores.pvp_lower = b(&v)?,
             ("chores", "pvp_avoid_losses") => self.chores.pvp_avoid_losses = b(&v)?,
             ("chores", "pvp_fight_unreadable") => self.chores.pvp_fight_unreadable = b(&v)?,
+            ("chores", "events") => self.chores.events = b(&v)?,
+            ("chores", "event_team") => self.chores.event_team = v,
             _ => {} // [crisis] (removed from the game), [tff]/[test] dev flags and unknown keys
         }
         Ok(())
@@ -464,6 +472,8 @@ pub fn complete_legacy_ini(src: &str) -> String {
                 ("pvp_lower", b(d.chores.pvp_lower)),
                 ("pvp_avoid_losses", b(d.chores.pvp_avoid_losses)),
                 ("pvp_fight_unreadable", b(d.chores.pvp_fight_unreadable)),
+                ("events", b(d.chores.events)),
+                ("event_team", d.chores.event_team.clone()),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))

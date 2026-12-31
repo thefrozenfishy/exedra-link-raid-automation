@@ -69,7 +69,7 @@ impl Page {
             Page::Joining => "Friends (friends.txt and your union) and community members are joined up to the max difficulty below, even outside your range.",
             Page::Teams => "Use another team than the default for some levels. Leave empty to use the default team.",
             Page::Crys => "Swaps between crys farming and link raid when QP or LP runs out, so both are farmed to the end.",
-            Page::Chores => "Once a day, right after the daily reset (when it clicks through the login rewards), it collects the Magia Box, bulk skips the event quests, claims every mission and the gift box, then goes back to farming. Only at a reset it sees, so it never runs twice a day.",
+            Page::Chores => "On the home screen it does what has a red dot: the Magia Box, PvP, missions and gift box. Once a game day (after the reset, or when Bulk Skip has its red dot) also the bulk skip, the QP chores and the event quests. Then it goes back to farming.",
             Page::Other => "",
         }
     }
@@ -129,6 +129,8 @@ pub const FIELDS: &[Field] = &[
     f(Page::Chores, "chores", "daily_chores", "Do the daily chores", "At the daily reset: Magia Box, bulk skip, missions and gift box.", Kind::Bool),
     fn_(Page::Chores, "chores", "kioku_exp_qp", "Spend 50 QP on kioku EXP", "5 skips of the Kioku upgrade quest.", Kind::Bool, "daily_chores"),
     fn_(Page::Chores, "chores", "qp_cubes", "Max out QP with cubes", "Adds today's QP with Magical Cubes, only as many as you have: never with Magica Stones.", Kind::Bool, "daily_chores"),
+    fn_(Page::Chores, "chores", "events", "Play the event quests", "Once a day after the other chores, or right away when the tool starts on the event quests: each event with free plays left (the number top right) plays its next battle until they're used up. Events with all 15 battles cleared are skipped (the bulk skip does those).", Kind::Bool, "daily_chores"),
+    fn_(Page::Chores, "chores", "event_team", "Team for the event quests", "Empty: your strongest link raid team.", Kind::OptText, "events"),
     fn_(Page::Chores, "chores", "after_chores", "Then go to", "What to farm after the chores.", Kind::Choice(AFTER_CHORES), "daily_chores"),
     fn_(Page::Chores, "chores", "pvp", "Play the 5 free PvP matches", "Player Match, before the missions are claimed. Off: play them yourself.", Kind::Bool, "daily_chores"),
     fn_(Page::Chores, "chores", "pvp_target", "PvP opponents worth", "Picks an opponent with this \"+N points upon win\" tag.", Kind::Choice(PVP_TARGETS), "pvp"),

@@ -92,8 +92,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             pvp: dot(self, 1, "hub_pvp_dot", pvp_on)?,
             missions: dot(self, 2, "hub_missions_dot", true)?,
             gift: dot(self, 3, "hub_gift_dot", true)?,
+            // from the hub only with the day's QP chores (below); on their own screen any time
+            events: false,
         };
-        if !(w.qp || w.magia || w.pvp || w.missions || w.gift) {
+        if !(w.qp || w.magia || w.pvp || w.missions || w.gift || w.events) {
             return Ok(false);
         }
         self.info(format!("Daily chores due: {}", w.names()));
@@ -108,7 +110,17 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             return Ok(false);
         }
         let t = self.text("chores_screen_title")?;
-        if t.contains("playermatch") && self.s.chores.pvp {
+        if (t.contains("eventquests") || t.contains("storyevent")) && self.s.chores.events {
+            self.info("On the event quests: playing their free plays");
+            self.chores_tried[4] = Some(self.p.now_ms());
+            if t.contains("storyevent") {
+                let team = self.event_team();
+                self.event_battles(&team)?;
+                self.click_name("chores_back_arrow")?;
+                self.wait_for_title("event", 10)?;
+            }
+            self.event_quests_here()?;
+        } else if t.contains("playermatch") && self.s.chores.pvp {
             self.info("On Player Match: playing the PvP chore");
             self.chores_tried[1] = Some(self.p.now_ms());
             self.pvp_here()?;
@@ -139,7 +151,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// From the hub: every chore, then on to farming. Errors from the platform (stop, window
     /// gone) end the run as usual; a screen that doesn't show only skips its step.
     pub(super) fn daily_chores(&mut self) -> PResult<()> {
-        let w = self.chores_want.take().unwrap_or(Want { qp: true, magia: true, pvp: true, missions: true, gift: true });
+        let w = self.chores_want.take().unwrap_or(Want { qp: true, magia: true, pvp: true, missions: true, gift: true, events: true });
         let now = self.p.now_ms();
         let c = self.s.chores.clone();
         if w.qp {
@@ -195,6 +207,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             self.pvp()?;
         }
 
+        // after the PvP, before the missions and gift box (the event battles count for missions)
+        if c.events && (w.events || w.qp) {
+            self.chores_tried[4] = Some(now);
+            self.info("Daily chores: event quests");
+            self.chores_home()?;
+            self.event_quests()?;
+        }
+
         if w.missions || w.qp {
             self.chores_tried[2] = Some(now);
             self.info("Daily chores: missions");
@@ -223,6 +243,120 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             self.info("Daily chores done, going to link raid");
         }
         Ok(())
+    }
+
+    /// Event quests (2026-12-31): every event tab with free plays left ("5/5" top right) plays
+    /// its next uncleared battle until they're used up. A cleared event (all 15 battles, "CLEAR"
+    /// on its Story Event button) is left to the bulk skip.
+    fn event_quests(&mut self) -> PResult<()> {
+        self.click_name("quests_button")?;
+        self.wait(1.0)?;
+        self.click_name("quests_event")?;
+        if !self.wait_for_title("event", 15)? {
+            self.info("Event quests: didn't open, skipping them");
+            return self.chores_home();
+        }
+        self.event_quests_here()
+    }
+
+    fn event_team(&self) -> String {
+        if self.s.chores.event_team.trim().is_empty() { self.r.kill_team.clone() } else { self.s.chores.event_team.trim().to_string() }
+    }
+
+    /// From the Event Quests screen: every tab, then home.
+    fn event_quests_here(&mut self) -> PResult<()> {
+        let team = self.event_team();
+        // the 4th tab is only half on screen and scrolls the bar: older events, cleared by then
+        for tab in ["event_tab_1", "event_tab_2", "event_tab_3", "event_tab_4"] {
+            self.click_name(tab)?;
+            self.wait(1.5)?;
+            self.settle()?;
+            let free = self.event_free_plays()?;
+            let c = self.text("event_story_clear")?;
+            let cleared = c.contains("clea") || c.contains("lear");
+            self.info(format!("Event quests: {tab}: {} free plays{}", free.map_or("?".into(), |f| f.to_string()), if cleared { ", cleared" } else { "" }));
+            if cleared || free.unwrap_or(0) == 0 {
+                continue;
+            }
+            self.click_name("event_story_button")?;
+            if !self.wait_for_title("story", 10)? {
+                self.info("Event quests: the Story Event didn't open");
+                continue;
+            }
+            self.event_battles(&team)?;
+            // back to Event Quests
+            self.click_name("chores_back_arrow")?;
+            if !self.wait_for_title("event", 10)? {
+                break;
+            }
+        }
+        self.chores_home()
+    }
+
+    /// On the Story Event list: battles until the free plays are used up.
+    fn event_battles(&mut self, team: &str) -> PResult<()> {
+        for _ in 0..5 {
+            if self.event_free_plays()?.unwrap_or(0) == 0 {
+                break;
+            }
+            if !self.event_battle(team)? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// The free plays left of the event on screen ("4 / 5", top right).
+    fn event_free_plays(&mut self) -> PResult<Option<u32>> {
+        let t = self.text_slash("event_free_plays")?;
+        Ok(parse_fraction(&t).map(|(n, _)| n))
+    }
+
+    /// On the Story Event list: plays the first battle without "CLEAR" over it. Ok(false) when
+    /// there's none on screen or it didn't come back to the list.
+    fn event_battle(&mut self, team: &str) -> PResult<bool> {
+        let r = self.rect("event_stage_list");
+        let img = self.frame()?.crop(r);
+        let mut lines = self.p.ocr_lines(&img)?;
+        for l in &mut lines {
+            l.rect = PxRect { x0: r.x0 + l.rect.x0, y0: r.y0 + l.rect.y0, x1: r.x0 + l.rect.x1, y1: r.y0 + l.rect.y1 };
+        }
+        self.debug(format!("event stages: {:?}", lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()));
+        let row_h = self.layout.height as f32 * 0.19;
+        let low = |l: &exedra_core::platform::TextLine| l.text.to_lowercase();
+        let next = lines.iter().filter(|l| low(l).contains("battle")).find(|b| {
+            // "CLEAR" sits over the row's left end, ~0.11 of the height above "BATTLE"
+            !lines.iter().any(|c| low(c).contains("clear") && c.rect.y1 <= b.rect.y1 && b.rect.y0 - c.rect.y1 < row_h * 0.7)
+        });
+        let Some(b) = next else {
+            self.info("Event quests: no open battle on screen");
+            return Ok(false);
+        };
+        self.info(format!("Event quests: playing the battle at y {:.0}", b.rect.y0));
+        self.act(Action::Tap { x: (b.rect.x0 + b.rect.x1) / 2.0, y: (b.rect.y0 + b.rect.y1) / 2.0 })?;
+        self.wait(1.5)?;
+        if !self.text("event_dialog")?.contains("sugg") {
+            self.info("Event quests: the battle's window didn't open");
+            return Ok(false);
+        }
+        if self.select_team(team, "crys_team_name", "event_next_team").is_err() {
+            self.info(format!("Event quests: no team \"{team}\", playing with the one shown"));
+        }
+        self.click_name("event_play")?;
+        self.wait(3.0)?;
+        // the battle (on auto, as the game remembers it), then its Result pages until Back
+        for _ in 0..300 {
+            self.wait(2.0)?;
+            if self.text("event_result_back")?.contains("back") {
+                self.click_name("event_result_back")?;
+                return self.wait_for_title("story", 20);
+            }
+            if self.text("crys_result_box2")?.contains("resu") {
+                self.click_name("crys_result_tap")?;
+            }
+        }
+        self.info("Event quests: the battle didn't end in 10 minutes");
+        Ok(false)
     }
 
     fn gift_claim(&mut self) -> PResult<()> {
@@ -485,11 +619,12 @@ pub(super) struct Want {
     pub pvp: bool,
     pub missions: bool,
     pub gift: bool,
+    pub events: bool,
 }
 
 impl Want {
     fn names(&self) -> String {
-        let all = [(self.qp, "QP chores"), (self.magia, "Magia Box"), (self.pvp, "PvP"), (self.missions, "missions"), (self.gift, "gift box")];
+        let all = [(self.qp, "QP chores"), (self.magia, "Magia Box"), (self.pvp, "PvP"), (self.missions, "missions"), (self.gift, "gift box"), (self.events, "event quests")];
         all.iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(", ")
     }
 }

@@ -115,13 +115,16 @@ to farming:
   to the no-fight list;
 * claims the missions (every tab with a red dot, until none is left, then the Monthly Missions)
   and the gift box;
+* event quests ("Play the event quests", on by default): each event with free plays left (the
+  number top right) plays its next battle until they're used up, with the team you set or else your
+  link raid kill team. Events with all 15 battles cleared are skipped, the bulk skip does those;
 * **Then go to**: link raid (as after any reset) or crys farming.
 
 The QP chores (bulk skip, QP from cubes, kioku EXP) run once a game day: after the reset, or when
 the Bulk Skip icon has its red dot, so restarting the tool doesn't buy the kioku EXP twice. The
 Magia Box, PvP, missions and gift box run whenever their icon on the home screen has a red dot
-(at most every half hour each), and if you start the tool on Player Match, Missions or the Gift
-Box it does that one right there. To try them all without waiting (Windows), start
+(at most every half hour each), the event quests once a day after the other chores, and if you start the tool on
+Player Match, Missions, the Gift Box or the event quests it does that one right there. To try them all without waiting (Windows), start
 `link_raid_automation.exe --chores-now` from the home screen.
 
 ### Other

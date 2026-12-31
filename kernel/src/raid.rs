@@ -230,8 +230,8 @@ pub struct RaidBot<'a, P: Platform> {
     chores_done_day: Option<i64>,
     /// what the hub's red dots asked for at the last look (see chores.rs)
     chores_want: Option<chores::Want>,
-    /// when each red-dot chore (Magia Box, PvP, missions, gift box) was last tried, ms
-    chores_tried: [Option<i64>; 4],
+    /// when each red-dot chore (Magia Box, PvP, missions, gift box) and the event quests were last tried, ms
+    chores_tried: [Option<i64>; 5],
 }
 
 /// Which corner of a rect v1 clicked (`click(box[0], box[1])` / `click(box[2], box[3])`).
@@ -274,7 +274,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             chores_due: false,
             chores_done_day: None,
             chores_want: None,
-            chores_tried: [None; 4],
+            chores_tried: [None; 5],
         };
         bot.boss_offset = bot.current_boss_offset();
         Ok(bot)
