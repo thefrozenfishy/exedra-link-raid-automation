@@ -117,7 +117,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
                 let team = self.event_team();
                 self.event_battles(&team)?;
                 self.click_name("chores_back_arrow")?;
-                self.wait_for_title("event", 10)?;
+                self.wait_for_title("eventquests", 10)?;
             }
             self.event_quests_here()?;
         } else if t.contains("playermatch") && self.s.chores.pvp {
@@ -312,14 +312,15 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             }
             zeros = 0;
             self.click_name("event_story_button")?;
-            if !self.wait_for_title("story", 10)? {
+            if !self.wait_for_title("storyevent", 10)? {
                 self.info("Event quests: the Story Event didn't open");
                 continue;
             }
             self.event_battles(&team)?;
-            // back to Event Quests
+            // back to Event Quests ("event" alone is also in "Story Event", which is still up
+            // for a moment: the next tab was tapped on the stage list, 2026-12-31)
             self.click_name("chores_back_arrow")?;
-            if !self.wait_for_title("event", 10)? {
+            if !self.wait_for_title("eventquests", 10)? {
                 break;
             }
         }
@@ -328,15 +329,41 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     /// On the Story Event list: battles until the free plays are used up.
     fn event_battles(&mut self, team: &str) -> PResult<()> {
-        for _ in 0..5 {
-            if self.event_free_plays()?.unwrap_or(0) == 0 {
-                break;
+        // never gives up while free plays are left: leaving would look like the event was done
+        // (2026-12-31). Stop the tool to take over.
+        let mut tries = 0u32;
+        loop {
+            if self.event_free_plays()? == Some(0) {
+                return Ok(());
             }
-            if !self.event_battle(team)? {
-                break;
+            if self.event_battle(team)? {
+                tries = 0;
+                continue;
             }
+            tries += 1;
+            self.info(format!("Event quests: couldn't play this one yet, trying again (try {tries}; stop the tool to take over)"));
+            if !self.title_has("storyevent")? {
+                // a popup or the battle window left open: back to the stage list
+                self.click_name("chores_back_arrow")?;
+            }
+            self.wait(5.0)?;
         }
-        Ok(())
+    }
+
+    /// The stage list's text lines, read at twice the size: Windows OCR missed the small
+    /// "BATTLE" under the stage number (2026-12-31).
+    fn event_stage_lines(&mut self) -> PResult<Vec<exedra_core::platform::TextLine>> {
+        let r = self.rect("event_stage_list");
+        let f = self.frame()?.crop(r);
+        let rgba = image::RgbaImage::from_raw(f.width, f.height, f.rgba).expect("frame");
+        let up = image::imageops::resize(&rgba, f.width * 2, f.height * 2, FilterType::CatmullRom);
+        let img = Frame::new(up.width(), up.height(), up.into_raw());
+        let mut lines = self.p.ocr_lines(&img)?;
+        for l in &mut lines {
+            l.rect = PxRect { x0: r.x0 + l.rect.x0 / 2.0, y0: r.y0 + l.rect.y0 / 2.0, x1: r.x0 + l.rect.x1 / 2.0, y1: r.y0 + l.rect.y1 / 2.0 };
+        }
+        self.debug(format!("event stages: {:?}", lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()));
+        Ok(lines)
     }
 
     /// The free plays left of the event on screen ("4 / 5", top right).
@@ -377,19 +404,26 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// On the Story Event list: plays the first battle without "CLEAR" over it. Ok(false) when
     /// there's none on screen or it didn't come back to the list.
     fn event_battle(&mut self, team: &str) -> PResult<bool> {
-        let r = self.rect("event_stage_list");
-        let img = self.frame()?.crop(r);
-        let mut lines = self.p.ocr_lines(&img)?;
-        for l in &mut lines {
-            l.rect = PxRect { x0: r.x0 + l.rect.x0, y0: r.y0 + l.rect.y0, x1: r.x0 + l.rect.x1, y1: r.y0 + l.rect.y1 };
+        // the rows slide in, and a just-unlocked one plays its "A new battle is now unlocked"
+        // first (2026-12-31: read at once, only "10"s): look up to 4 times
+        let mut next = None;
+        for i in 0..4 {
+            self.wait(if i == 0 { 2.0 } else { 1.5 })?;
+            let lines = self.event_stage_lines()?;
+            let row_h = self.layout.height as f32 * 0.19;
+            let low = |l: &exedra_core::platform::TextLine| l.text.to_lowercase();
+            next = lines
+                .iter()
+                .filter(|l| low(l).contains("battle") || low(l).contains("batt") || low(l).contains("attle"))
+                .find(|b| {
+                    // "CLEAR" sits over the row's left end, ~0.11 of the height above "BATTLE"
+                    !lines.iter().any(|c| low(c).contains("clea") && c.rect.y1 <= b.rect.y1 && b.rect.y0 - c.rect.y1 < row_h * 0.7)
+                })
+                .cloned();
+            if next.is_some() {
+                break;
+            }
         }
-        self.debug(format!("event stages: {:?}", lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()));
-        let row_h = self.layout.height as f32 * 0.19;
-        let low = |l: &exedra_core::platform::TextLine| l.text.to_lowercase();
-        let next = lines.iter().filter(|l| low(l).contains("battle")).find(|b| {
-            // "CLEAR" sits over the row's left end, ~0.11 of the height above "BATTLE"
-            !lines.iter().any(|c| low(c).contains("clear") && c.rect.y1 <= b.rect.y1 && b.rect.y0 - c.rect.y1 < row_h * 0.7)
-        });
         let Some(b) = next else {
             self.info("Event quests: no open battle on screen");
             return Ok(false);
@@ -407,18 +441,16 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         self.click_name("event_play")?;
         self.wait(3.0)?;
         // the battle (on auto, as the game remembers it), then its Result pages until Back
-        for _ in 0..300 {
+        loop {
             self.wait(2.0)?;
             if self.text("event_result_back")?.contains("back") {
                 self.click_name("event_result_back")?;
-                return self.wait_for_title("story", 20);
+                return self.wait_for_title("storyevent", 20);
             }
             if self.text("crys_result_box2")?.contains("resu") {
                 self.click_name("crys_result_tap")?;
             }
         }
-        self.info("Event quests: the battle didn't end in 10 minutes");
-        Ok(false)
     }
 
     fn gift_claim(&mut self) -> PResult<()> {
