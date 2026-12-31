@@ -297,7 +297,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             let c = self.text("event_story_clear")?;
             let cleared = c.contains("clea") || c.contains("lear");
             self.info(format!("Event quests: event {}: {} free plays{}", i + 1, free.map_or("?".into(), |f| f.to_string()), if cleared { ", cleared" } else { "" }));
-            if cleared || free.unwrap_or(0) == 0 {
+            if free.is_none() && !cleared {
+                // unread (or an event without a counter, Score Attack): not a "no plays left", so
+                // it doesn't count towards stopping (2026-12-31: two unread reads ended the run)
+                continue;
+            }
+            if cleared || free == Some(0) {
                 zeros += 1;
                 if zeros >= 2 {
                     self.info("Event quests: two events in a row without free plays, done");
