@@ -322,7 +322,10 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             }
             tries += 1;
             self.info(format!("Event quests: couldn't play this one yet, trying again (try {tries}; stop the tool to take over)"));
-            if !self.title_has("storyevent")? {
+            if self.text("event_result_back")?.contains("back") {
+                // still on a battle's result
+                self.click_name("event_result_back")?;
+            } else if !self.title_has("storyevent")? {
                 // a popup or the battle window left open: back to the stage list
                 self.click_name("chores_back_arrow")?;
             }
@@ -424,8 +427,14 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         loop {
             self.wait(2.0)?;
             if self.text("event_result_back")?.contains("back") {
-                self.click_name("event_result_back")?;
-                return self.wait_for_title("storyevent", 20);
+                // a tap on Back while the result is still settling is lost (2026-12-31): tap it
+                // until the stage list is back
+                for _ in 0..5 {
+                    if self.tap_until("event_result_back", "chores_screen_title", "storyevent")? {
+                        return Ok(true);
+                    }
+                }
+                return Ok(false);
             }
             if self.text("crys_result_box2")?.contains("resu") {
                 self.click_name("crys_result_tap")?;
