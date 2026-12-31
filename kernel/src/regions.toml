@@ -619,7 +619,8 @@ point = [0.89, 0.85]
 rect = [0.05, 0.6, 0.65, 0.8]
 
 [event_free_plays]
-rect = [0.82, 0.02, 0.89, 0.075]
+# inside the dark pill only: the bright event picture around it threw the threshold off
+rect = [0.83, 0.032, 0.875, 0.064]
 ax = 1.0
 
 [event_story_button]

@@ -338,6 +338,26 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     fn event_free_plays(&mut self) -> PResult<Option<u32>> {
         // read again while the tab is still fading in (2026-12-31: "" right after the tap)
         for i in 0..4 {
+            // digit templates first: on a bright event picture Windows OCR reads nothing of the
+            // grey "4 / 5" (2026-12-31). The brightest channel, so a blue 5 or a red 0 counts as
+            // bright; glyphs are the left number, the slash, the 5.
+            let layout = self.layout;
+            let r = self.rect("event_free_plays");
+            let img = imgops::crop_v1(self.frame()?, &layout, r);
+            let g = image::GrayImage::from_fn(img.width(), img.height(), |x, y| {
+                let p = img.get_pixel(x, y).0;
+                image::Luma([p[0].max(p[1]).max(p[2])])
+            });
+            let up = imgops::resize_gray(&g, g.width() * 8, g.height() * 8, image::imageops::FilterType::CatmullRom);
+            let d = digits::read_digits_bw(&digits::binarize_bright_text(&up));
+            self.debug(format!("event_free_plays digits {:?}", d.glyphs));
+            if d.glyphs.len() >= 3 {
+                if let (Some(n), s) = d.glyphs[0] {
+                    if s >= 0.7 && n <= 5 {
+                        return Ok(Some(n as u32));
+                    }
+                }
+            }
             let t = self.text_slash("event_free_plays")?;
             if let Some((n, _)) = parse_fraction(&t) {
                 return Ok(Some(n));
