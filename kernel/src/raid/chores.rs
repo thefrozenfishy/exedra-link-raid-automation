@@ -116,8 +116,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
             if t.contains("storyevent") {
                 let team = self.event_team();
                 self.event_battles(&team)?;
-                self.click_name("chores_back_arrow")?;
-                self.wait_for_title("eventquests", 10)?;
+                self.event_back_to_list()?;
             }
             self.event_quests_here()?;
         } else if t.contains("playermatch") && self.s.chores.pvp {
@@ -266,65 +265,46 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// From the Event Quests screen: every tab, then home.
     fn event_quests_here(&mut self) -> PResult<()> {
         let team = self.event_team();
-        // tabs 1-3 where the bar starts, then the slot right of them over and over: tapping it
-        // scrolls the bar one event on, so the next event is there again. Stop at two events in a
-        // row without free plays (one with none can sit between two with some, 2026-12-31), at
-        // the permanent event ("Available permanently"), or when the event doesn't change (the
-        // end of the bar).
-        let mut zeros = 0;
-        let mut last = String::new();
-        for i in 0..20 {
-            let tab = match i {
-                0 => "event_tab_1",
-                1 => "event_tab_2",
-                2 => "event_tab_3",
-                _ => "event_tab_4",
-            };
+        // the 4 events on the bar as it opens: the ones with free plays are always among them
+        for tab in ["event_tab_1", "event_tab_2", "event_tab_3", "event_tab_4"] {
             self.click_name(tab)?;
             self.wait(1.5)?;
             self.settle()?;
             let name = self.text("event_name")?;
             if name.contains("permanent") {
-                self.info("Event quests: reached the permanent event, done");
-                break;
+                continue;
             }
-            if i > 0 && name == last {
-                self.info("Event quests: the end of the event list");
-                break;
-            }
-            last = name;
             let free = self.event_free_plays()?;
             let c = self.text("event_story_clear")?;
             let cleared = c.contains("clea") || c.contains("lear");
-            self.info(format!("Event quests: event {}: {} free plays{}", i + 1, free.map_or("?".into(), |f| f.to_string()), if cleared { ", cleared" } else { "" }));
-            if free.is_none() && !cleared {
-                // unread (or an event without a counter, Score Attack): not a "no plays left", so
-                // it doesn't count towards stopping (2026-12-31: two unread reads ended the run)
+            self.info(format!("Event quests: {tab}: {} free plays{}", free.map_or("?".into(), |f| f.to_string()), if cleared { ", cleared" } else { "" }));
+            if cleared || free.unwrap_or(0) == 0 {
                 continue;
             }
-            if cleared || free == Some(0) {
-                zeros += 1;
-                if zeros >= 2 {
-                    self.info("Event quests: two events in a row without free plays, done");
-                    break;
-                }
-                continue;
-            }
-            zeros = 0;
             self.click_name("event_story_button")?;
             if !self.wait_for_title("storyevent", 10)? {
                 self.info("Event quests: the Story Event didn't open");
                 continue;
             }
             self.event_battles(&team)?;
-            // back to Event Quests ("event" alone is also in "Story Event", which is still up
-            // for a moment: the next tab was tapped on the stage list, 2026-12-31)
-            self.click_name("chores_back_arrow")?;
-            if !self.wait_for_title("eventquests", 10)? {
+            if !self.event_back_to_list()? {
                 break;
             }
         }
         self.chores_home()
+    }
+
+    /// From a Story Event list back to Event Quests. The back arrow is ignored while the list is
+    /// still settling after a battle (2026-12-31: after the 5th one it gave up and went home), so
+    /// tap it until Event Quests shows.
+    fn event_back_to_list(&mut self) -> PResult<bool> {
+        for _ in 0..5 {
+            if self.tap_until("chores_back_arrow", "chores_screen_title", "eventquests")? {
+                return Ok(true);
+            }
+        }
+        self.info("Event quests: couldn't get back to the event list");
+        Ok(false)
     }
 
     /// On the Story Event list: battles until the free plays are used up.
