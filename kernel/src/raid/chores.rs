@@ -308,8 +308,17 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
     /// The free plays left of the event on screen ("4 / 5", top right).
     fn event_free_plays(&mut self) -> PResult<Option<u32>> {
-        let t = self.text_slash("event_free_plays")?;
-        Ok(parse_fraction(&t).map(|(n, _)| n))
+        // read again while the tab is still fading in (2026-12-31: "" right after the tap)
+        for i in 0..4 {
+            let t = self.text_slash("event_free_plays")?;
+            if let Some((n, _)) = parse_fraction(&t) {
+                return Ok(Some(n));
+            }
+            if i < 3 {
+                self.wait(0.7)?;
+            }
+        }
+        Ok(None)
     }
 
     /// On the Story Event list: plays the first battle without "CLEAR" over it. Ok(false) when

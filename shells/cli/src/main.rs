@@ -255,6 +255,25 @@ impl Platform for Shell {
         o.run(img, req).map_err(perr)
     }
 
+    /// Every text line with its box: the event quests' stage list (2026-12-31: without it the
+    /// Autoplayer stopped there with "line OCR not supported").
+    fn ocr_lines(&mut self, img: &Frame) -> PResult<Vec<lra_kernel::platform::TextLine>> {
+        self.stopped()?;
+        match self.ocr.as_ref() {
+            #[cfg(windows)]
+            Some(Ocr::Windows(w)) => Ok(w
+                .lines(img)
+                .map_err(perr)?
+                .into_iter()
+                .map(|(text, r)| lra_kernel::platform::TextLine { text, rect: PxRect { x0: r[0], y0: r[1], x1: r[2], y1: r[3] } })
+                .collect()),
+            _ => {
+                let _ = img;
+                Err(perr("line OCR not available".into()))
+            }
+        }
+    }
+
     fn act(&mut self, action: Action) -> PResult<()> {
         self.stopped()?;
         if self.dry_run {
