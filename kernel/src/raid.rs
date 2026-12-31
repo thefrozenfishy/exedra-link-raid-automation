@@ -460,8 +460,12 @@ impl<'a, P: Platform> RaidBot<'a, P> {
         if !self.s.general.auto_host {
             return Ok(Some(HomeScreenCannotHost));
         }
-        let ended = self.nrs(&n("battles_ended"))?;
-        let joined = self.nrs(&n("battles_joined"))?;
+        // sure digits only: "Joined 2" read as 20 with a weak 0 (0.50) after it, so 2 + 20 hit the
+        // 18 and the bot joined instead of hosting (2026-12-31)
+        let r = self.rect(&n("battles_ended"));
+        let ended = self.nrs_rect_sure(r, &n("battles_ended"), DIFF_DIGIT_MIN_SCORE)?;
+        let r = self.rect(&n("battles_joined"));
+        let joined = self.nrs_rect_sure(r, &n("battles_joined"), DIFF_DIGIT_MIN_SCORE)?;
         if ended + joined >= 18 {
             return Ok(Some(HomeScreenCannotHost));
         }
