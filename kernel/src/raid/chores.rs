@@ -706,7 +706,7 @@ impl<'a, P: Platform> RaidBot<'a, P> {
 
 /// [`RaidBot::event_rows`] on a frame: read down a line through the rows' middles, `x_top` at y
 /// 0.2 of the game height `h`, leaning left 0.1 of the width per screen height (PC 2026-12-31:
-/// battle rows hue ~3, story rows ~30, the pink picture between them ~345 with more blue than
+/// battle rows hue ~3-19, story rows ~28-38, the pink picture between them ~345 with more blue than
 /// green, locked rows dark).
 pub fn event_rows_in(f: &Frame, x_top: f32, h: f32) -> Vec<(char, f32, f32, f32)> {
     let w16 = h * 16.0 / 9.0;
@@ -735,9 +735,11 @@ pub fn event_rows_in(f: &Frame, x_top: f32, h: f32) -> Vec<(char, f32, f32, f32)
         let (hue, sat, val) = hsv(r, g, b);
         let k = if val < 0.4 {
             'L'
-        } else if (hue >= 350.0 || hue <= 12.0) && sat > 0.2 && val < 0.8 && b <= g + 0.03 {
+        } else if (hue >= 345.0 || hue <= 21.0) && sat > 0.2 && val < 0.8 && b <= g + 0.03 {
+            // battle rows run from hue ~3 to ~19 depending on the picture behind them (Wishes on
+            // the Wind, 2026-12-31: 7-19)
             'B'
-        } else if (22.0..=40.0).contains(&hue) && sat > 0.2 && val < 0.8 {
+        } else if (23.0..=40.0).contains(&hue) && sat > 0.2 && val < 0.8 {
             'S'
         } else {
             '.'
