@@ -609,8 +609,14 @@ point = [0.46, 0.85]
 [event_tab_3]
 point = [0.70, 0.85]
 
+# the slot right of the first three: 0.84-0.98 where the bar starts, 0.76-0.97 once it has
+# scrolled
 [event_tab_4]
-point = [0.92, 0.85]
+point = [0.89, 0.85]
+
+# the selected event's name and its dates ("Available permanently" for the permanent one)
+[event_name]
+rect = [0.05, 0.6, 0.65, 0.8]
 
 [event_free_plays]
 rect = [0.82, 0.02, 0.89, 0.075]

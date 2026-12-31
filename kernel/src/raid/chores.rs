@@ -266,18 +266,46 @@ impl<'a, P: Platform> RaidBot<'a, P> {
     /// From the Event Quests screen: every tab, then home.
     fn event_quests_here(&mut self) -> PResult<()> {
         let team = self.event_team();
-        // the 4th tab is only half on screen and scrolls the bar: older events, cleared by then
-        for tab in ["event_tab_1", "event_tab_2", "event_tab_3", "event_tab_4"] {
+        // tabs 1-3 where the bar starts, then the slot right of them over and over: tapping it
+        // scrolls the bar one event on, so the next event is there again. Stop at two events in a
+        // row without free plays (one with none can sit between two with some, 2026-12-31), at
+        // the permanent event ("Available permanently"), or when the event doesn't change (the
+        // end of the bar).
+        let mut zeros = 0;
+        let mut last = String::new();
+        for i in 0..20 {
+            let tab = match i {
+                0 => "event_tab_1",
+                1 => "event_tab_2",
+                2 => "event_tab_3",
+                _ => "event_tab_4",
+            };
             self.click_name(tab)?;
             self.wait(1.5)?;
             self.settle()?;
+            let name = self.text("event_name")?;
+            if name.contains("permanent") {
+                self.info("Event quests: reached the permanent event, done");
+                break;
+            }
+            if i > 0 && name == last {
+                self.info("Event quests: the end of the event list");
+                break;
+            }
+            last = name;
             let free = self.event_free_plays()?;
             let c = self.text("event_story_clear")?;
             let cleared = c.contains("clea") || c.contains("lear");
-            self.info(format!("Event quests: {tab}: {} free plays{}", free.map_or("?".into(), |f| f.to_string()), if cleared { ", cleared" } else { "" }));
+            self.info(format!("Event quests: event {}: {} free plays{}", i + 1, free.map_or("?".into(), |f| f.to_string()), if cleared { ", cleared" } else { "" }));
             if cleared || free.unwrap_or(0) == 0 {
+                zeros += 1;
+                if zeros >= 2 {
+                    self.info("Event quests: two events in a row without free plays, done");
+                    break;
+                }
                 continue;
             }
+            zeros = 0;
             self.click_name("event_story_button")?;
             if !self.wait_for_title("story", 10)? {
                 self.info("Event quests: the Story Event didn't open");
