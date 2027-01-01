@@ -75,7 +75,7 @@ impl Page {
     }
 }
 
-pub const BOSSES: &[&str] = &["Sandbox", "Wheel", "Spindle", "Horse", "AI", "Kumo", "Walpy", "Yagi", "Birdcage", "Darkness", "Dessert"];
+pub const BOSSES: &[&str] = &["Sandbox", "Wheel", "Spindle", "Horse", "AI", "Kumo", "Walpy", "Yagi", "Birdcage", "Darkness", "Dessert", "Chairperson"];
 pub const AFTER_CHORES: &[&str] = &["Link raid", "Crys farming"];
 pub const PVP_TARGETS: &[&str] = &["135", "90", "45"];
 pub const LP_REFILLS: &[&str] = &["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];

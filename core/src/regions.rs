@@ -121,6 +121,7 @@ pub fn boss_to_offset(boss: &str) -> f32 {
         "birdcage" => 0.45,
         "darkness" => 0.45,
         "dessert" => 0.455,
+        "chairperson" => 0.437,
         _ => 0.36,
     }
 }
